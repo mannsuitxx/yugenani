@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { apiGet, filterAnime, normalizeAnime, safeEpisodeEmbedUrl, uniqueAnime } from "../api.js";
+import { apiGet, extractSeriesKey, filterAnime, groupCatalogBySeries, groupSeriesSeasons, normalizeAnime, safeEpisodeEmbedUrl, uniqueAnime } from "../api.js";
 import { groupQualityLevels, normalizeSubtitleTracks } from "../playback.js";
 import { readFile } from "node:fs/promises";
 
@@ -153,4 +153,32 @@ test("the homepage has discoverable categories, a global search, and responsive 
   assert.match(css, /@media \(max-width: 420px\)/);
   assert.match(css, /grid-template-areas: "brand nav" "search search"/);
   assert.match(css, /\.shelf-track \{[^}]*overflow-x: auto/s);
+});
+
+test("extracts canonical series keys and groups seasons in order", () => {
+  assert.equal(extractSeriesKey("Attack on Titan"), "attack on titan");
+  assert.equal(extractSeriesKey("Attack on Titan Season 2"), "attack on titan");
+  assert.equal(extractSeriesKey("Attack on Titan Final Season Part 2"), "attack on titan");
+  assert.equal(extractSeriesKey("Demon Slayer: Kimetsu no Yaiba Swordsmith Village Arc"), "demon slayer kimetsu no yaiba");
+
+  const searchResults = [
+    { id: "3", title: "Attack on Titan Final Season", format: "TV", episodes: 16, seasonYear: 2020 },
+    { id: "1", title: "Attack on Titan", format: "TV", episodes: 25, seasonYear: 2013 },
+    { id: "pv", title: "Attack on Titan PV", format: "ONA", episodes: 1 },
+    { id: "2", title: "Attack on Titan Season 2", format: "TV", episodes: 12, seasonYear: 2017 },
+    { id: "4", title: "Attack on Titan Season 3", format: "TV", episodes: 12, seasonYear: 2018 },
+    { id: "other", title: "Unrelated Show", format: "TV", episodes: 12 }
+  ];
+
+  const groupedSeasons = groupSeriesSeasons(searchResults, searchResults[1]);
+  assert.deepEqual(
+    groupedSeasons.map((item) => item.seasonLabel),
+    ["Season 1", "Season 2", "Season 3", "Final Season"]
+  );
+
+  const catalog = groupCatalogBySeries(searchResults);
+  assert.equal(catalog.length, 2);
+  assert.equal(catalog[0].title, "Attack on Titan");
+  assert.equal(catalog[0].seasons.length, 4);
+  assert.equal(catalog[1].title, "Unrelated Show");
 });

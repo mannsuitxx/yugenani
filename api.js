@@ -82,6 +82,137 @@ export function filterAnime(anime, filters = {}) {
   return filtered;
 }
 
+const NOISE_ENTRY_RE = /\b(?:PV|CM|Teaser|Trailer|Recap|Picture Drama)\b/i;
+
+export function extractBaseTitle(title) {
+  let cleaned = String(title || "").trim();
+  if (!cleaned) return "";
+
+  cleaned = cleaned
+    .replace(/\s*[-–—:]\s*(?:The\s+)?(?:Final|1st|2nd|3rd|\d+th)\s+Season(?:\s+Part\s+\d+)?(?:\s*[-–—:].*)?$/i, "")
+    .replace(/\s+(?:The\s+)?Final\s+Season(?:\s+(?:Part|Cour)\s+\d+)?(?:\s*[-–—:].*)?$/i, "")
+    .replace(/\s+Season\s+\d+(?:\s+(?:Part|Cour)\s+\d+)?(?:\s*[-–—:].*)?$/i, "")
+    .replace(/\s+\d+(?:st|nd|rd|th)\s+Season(?:\s+(?:Part|Cour)\s+\d+)?(?:\s*[-–—:].*)?$/i, "")
+    .replace(/\s+(?:Part|Cour)\s+\d+(?:\s*[-–—:].*)?$/i, "")
+    .replace(/\s*[-–—]?\s*The\s+Movie\s*[:\-–—]?.*$/i, "")
+    .replace(/\s+(?:OVA|OAD|Specials?|Movie(?:\s+\d+)?)\s*$/i, "")
+    .replace(/(?:\s*[:\-–—]\s*|\s+)(?:[A-Z][\w']+\s+){1,2}Arc\s*$/, "")
+    .replace(/\s+(?:II|III|IV|V|VI)\s*$/i, "")
+    .replace(/\s+0\s*$/i, "");
+
+  return cleaned.replace(/\s*[-–—:]\s*$/, "").trim();
+}
+
+export function extractSeriesKey(title) {
+  const base = extractBaseTitle(title)
+    .toLowerCase()
+    .replace(/[’'`]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  return base;
+}
+
+export function extractSeasonMeta(anime) {
+  const title = String(anime?.title || "");
+  const format = String(anime?.format || "TV").toUpperCase();
+  const partMatch = title.match(/\b(?:Part|Cour)\s+(\d+)\b/i);
+  const partNum = partMatch ? Number(partMatch[1]) : 0;
+
+  if (/\bFinal\s+Season\b/i.test(title)) {
+    return {
+      order: 90 + partNum * 0.1,
+      label: partNum ? `Final · Pt ${partNum}` : "Final Season",
+      isMainSeries: true
+    };
+  }
+
+  const seasonMatch = title.match(/\bSeason\s+(\d+)\b/i) || title.match(/\b(\d+)(?:st|nd|rd|th)\s+Season\b/i);
+  if (seasonMatch) {
+    const num = Number(seasonMatch[1]);
+    return {
+      order: num + partNum * 0.1,
+      label: partNum ? `Season ${num} · Pt ${partNum}` : `Season ${num}`,
+      isMainSeries: true
+    };
+  }
+
+  const romanMatch = title.match(/\s+(II|III|IV|V|VI)\s*$/i);
+  if (romanMatch) {
+    const map = { II: 2, III: 3, IV: 4, V: 5, VI: 6 };
+    const num = map[romanMatch[1].toUpperCase()] || 2;
+    return { order: num, label: `Season ${num}`, isMainSeries: true };
+  }
+
+  if (format === "MOVIE") {
+    return { order: 200, label: "Movie", isMainSeries: false };
+  }
+  if (format === "OVA" || format === "SPECIAL" || format === "TV_SHORT") {
+    return { order: 300, label: format === "SPECIAL" ? "Special" : format, isMainSeries: false };
+  }
+
+  const arcMatch = title.match(/((?:[A-Z][\w']+\s+){1,2}Arc)\s*$/);
+  if (arcMatch) {
+    return { order: 50, label: arcMatch[1].trim(), isMainSeries: true };
+  }
+
+  if (/\s+0\s*$/.test(title)) {
+    return { order: 0.5, label: "Prequel", isMainSeries: false };
+  }
+
+  if (partNum) {
+    return { order: 1 + partNum * 0.1, label: `Part ${partNum}`, isMainSeries: true };
+  }
+
+  return { order: 1, label: "Season 1", isMainSeries: true };
+}
+
+export function groupSeriesSeasons(candidates, targetAnime) {
+  if (!targetAnime) return [];
+  const targetKey = extractSeriesKey(targetAnime.title);
+  if (targetKey.length < 3) return [targetAnime];
+
+  const merged = uniqueAnime([targetAnime, ...(Array.isArray(candidates) ? candidates : [])])
+    .filter((item) => {
+      if (item.id === targetAnime.id) return true;
+      if (NOISE_ENTRY_RE.test(item.title)) return false;
+      return extractSeriesKey(item.title) === targetKey;
+    });
+
+  return merged
+    .map((item) => ({ item, meta: extractSeasonMeta(item) }))
+    .sort((a, b) => {
+      if (a.meta.order !== b.meta.order) return a.meta.order - b.meta.order;
+      return (a.item.seasonYear ?? 9999) - (b.item.seasonYear ?? 9999);
+    })
+    .map(({ item, meta }) => ({ ...item, seasonLabel: meta.label }));
+}
+
+export function groupCatalogBySeries(items) {
+  const list = Array.isArray(items) ? items : [];
+  const buckets = new Map();
+
+  list.forEach((item) => {
+    if (NOISE_ENTRY_RE.test(item.title)) return;
+    const key = extractSeriesKey(item.title);
+    const groupKey = key.length >= 3 ? key : `id:${item.id}`;
+    if (!buckets.has(groupKey)) buckets.set(groupKey, []);
+    buckets.get(groupKey).push(item);
+  });
+
+  const grouped = [];
+  buckets.forEach((group) => {
+    const ordered = groupSeriesSeasons(group, group[0]);
+    const tvFirst = ordered.find((entry) => String(entry.format || "TV").toUpperCase() === "TV") || ordered[0];
+    if (!tvFirst) return;
+    grouped.push({
+      ...tvFirst,
+      seasons: ordered
+    });
+  });
+
+  return grouped;
+}
+
 export async function apiGet(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {
     headers: { Accept: "application/json" },

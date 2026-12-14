@@ -11,9 +11,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=6">
+    <link rel="stylesheet" href="styles.css?v=8">
     <script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
-    <script type="module" src="app.js?v=6"></script>
+    <script type="module" src="app.js?v=8"></script>
   </head>
   <body>
     <header class="topbar">
@@ -252,6 +252,13 @@
               <span>Add to my list</span>
             </button>
           </div>
+          <div class="detail-seasons-wrap" id="detail-seasons-wrap" hidden>
+            <div class="seasons-heading">
+              <span>Seasons &amp; Entries</span>
+              <span id="detail-seasons-count"></span>
+            </div>
+            <div class="seasons-strip" id="detail-seasons"></div>
+          </div>
           <div class="episode-heading"><h3>Episodes</h3><span id="episode-count"></span></div>
           <div class="episode-list" id="episode-list"><p class="inline-loading">Finding episodes…</p></div>
         </div>
@@ -306,6 +313,8 @@
               <video id="video-player" playsinline hidden></video>
               <iframe id="embed-player" title="Anime stream player" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen hidden></iframe>
 
+              <div class="vp-captions" id="vp-captions" aria-live="polite" hidden></div>
+
               <div class="custom-player-ui" id="custom-player-ui" hidden>
                 <button class="player-center-play" id="player-center-play" type="button" aria-label="Play or pause video">
                   <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"></path></svg>
@@ -354,7 +363,7 @@
                         <svg class="select-chevron" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
                       </label>
 
-                      <label class="frame-select-pill" title="Subtitles and captions">
+                      <label class="frame-select-pill" id="caption-pill" title="Subtitles and captions">
                         <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"></rect><path d="M7 15h4M15 15h2M7 11h2M13 11h4"></path></svg>
                         <select id="caption-select" aria-label="Captions" disabled><option>Off</option></select>
                         <svg class="select-chevron" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
@@ -434,6 +443,9 @@
                   </button>
                 </div>
               </div>
+            </div>
+            <div class="watch-seasons-wrap" id="watch-seasons-wrap" hidden>
+              <div class="seasons-strip seasons-strip--compact" id="watch-seasons"></div>
             </div>
             <div class="player-episode-list player-episode-list--grid" id="player-episode-list"></div>
           </aside>

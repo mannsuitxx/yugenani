@@ -1,4 +1,4 @@
-import { apiGet, filterAnime, normalizeAnime, safeEpisodeEmbedUrl, safeHttpsUrl, uniqueAnime } from "./api.js";
+import { apiGet, extractBaseTitle, extractSeriesKey, filterAnime, groupCatalogBySeries, groupSeriesSeasons, normalizeAnime, safeEpisodeEmbedUrl, safeHttpsUrl, uniqueAnime } from "./api.js";
 import { groupQualityLevels, normalizeSubtitleTracks } from "./playback.js";
 
 const DEFAULT_FEATURED_QUERY = "Frieren";
@@ -67,6 +67,11 @@ const elements = {
   detailDescription: document.querySelector("#detail-description"),
   detailWatch: document.querySelector("#detail-watch"),
   detailSave: document.querySelector("#detail-save"),
+  detailSeasonsWrap: document.querySelector("#detail-seasons-wrap"),
+  detailSeasonsCount: document.querySelector("#detail-seasons-count"),
+  detailSeasons: document.querySelector("#detail-seasons"),
+  watchSeasonsWrap: document.querySelector("#watch-seasons-wrap"),
+  watchSeasons: document.querySelector("#watch-seasons"),
   episodeCount: document.querySelector("#episode-count"),
   episodeList: document.querySelector("#episode-list"),
   playerModal: document.querySelector("#player-modal"),
@@ -107,7 +112,9 @@ const elements = {
   videoPlayer: document.querySelector("#video-player"),
   embedPlayer: document.querySelector("#embed-player"),
   qualitySelect: document.querySelector("#quality-select"),
+  captionPill: document.querySelector("#caption-pill"),
   captionSelect: document.querySelector("#caption-select"),
+  vpCaptions: document.querySelector("#vp-captions"),
   playerEpisodeCount: document.querySelector("#player-episode-count"),
   playerEpisodeList: document.querySelector("#player-episode-list"),
   prevEpisode: document.querySelector("#prev-episode"),
@@ -146,8 +153,10 @@ const state = {
   isSearchResults: false,
   savedAnimeById,
   savedIds: new Set(savedAnimeById.keys()),
+  seriesCache: new Map(),
   hlsInstance: null,
   captionTracks: [],
+  captionsDisabledByUser: false,
   playbackRequestId: 0,
   playerIdleTimer: null,
   isScrubbing: false,
@@ -422,6 +431,13 @@ function createAnimeCard(anime, index) {
   format.textContent = anime.format;
   poster.append(format);
 
+  if (Array.isArray(anime.seasons) && anime.seasons.length > 1) {
+    const seasonsBadge = document.createElement("span");
+    seasonsBadge.className = "card-seasons-badge";
+    seasonsBadge.textContent = `${anime.seasons.length} Seasons`;
+    poster.append(seasonsBadge);
+  }
+
   const play = document.createElement("span");
   play.className = "card-play";
   play.setAttribute("aria-hidden", "true");
@@ -542,7 +558,8 @@ function renderShelves() {
 }
 
 function setCatalog(items, title, label) {
-  state.catalog = uniqueAnime(items);
+  const normalized = uniqueAnime(items);
+  state.catalog = state.isSearchResults ? groupCatalogBySeries(normalized) : normalized;
   state.showingSaved = false;
   state.isSearchResults = true;
   updateListCount();
@@ -620,8 +637,9 @@ function renderSearchDropdown(query, items, isLoading = false) {
     return;
   }
 
+  const grouped = groupCatalogBySeries(items);
   const fragment = document.createDocumentFragment();
-  items.slice(0, 6).forEach((anime, index) => {
+  grouped.slice(0, 6).forEach((anime, index) => {
     const row = document.createElement("button");
     row.type = "button";
     row.className = "search-result-row";
@@ -663,7 +681,9 @@ function renderSearchDropdown(query, items, isLoading = false) {
 
     const badge = document.createElement("span");
     badge.className = "search-result-badge";
-    badge.textContent = anime.status === "RELEASING" ? "Airing" : (anime.format || "TV");
+    badge.textContent = anime.seasons?.length > 1
+      ? `${anime.seasons.length} Seasons`
+      : (anime.status === "RELEASING" ? "Airing" : (anime.format || "TV"));
 
     row.append(img, info, badge);
     row.addEventListener("click", () => {
@@ -780,9 +800,76 @@ function goHome(event) {
   loadHome();
 }
 
-function openDetails(anime) {
+async function fetchSeriesSeasons(anime) {
+  if (!anime) return [];
+  const key = extractSeriesKey(anime.title);
+  if (key.length < 3) return [anime];
+
+  if (state.seriesCache.has(key)) {
+    return groupSeriesSeasons(state.seriesCache.get(key), anime);
+  }
+
+  const baseTitle = extractBaseTitle(anime.title) || anime.title;
+  let searchItems = [];
+  try {
+    const result = await apiGet(`/api/search?q=${encodeURIComponent(baseTitle)}`);
+    searchItems = Array.isArray(result.results) ? result.results.map(normalizeAnime).filter(Boolean) : [];
+  } catch (error) {
+    console.warn("Could not load related seasons.", error);
+  }
+
+  const combined = [
+    ...(Array.isArray(anime.seasons) ? anime.seasons : []),
+    ...state.catalog,
+    ...searchItems
+  ];
+  const seasons = groupSeriesSeasons(combined, anime);
+  state.seriesCache.set(key, seasons);
+  return seasons;
+}
+
+function renderSeasonsStrip(container, wrap, seasons, currentAnime, onSelect, countEl = null) {
+  container.replaceChildren();
+  if (!Array.isArray(seasons) || seasons.length <= 1) {
+    wrap.hidden = true;
+    return;
+  }
+  wrap.hidden = false;
+  if (countEl) {
+    countEl.textContent = `${seasons.length} entries`;
+  }
+  const fragment = document.createDocumentFragment();
+  seasons.forEach((seasonAnime) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const active = seasonAnime.id === currentAnime.id;
+    btn.className = `season-chip${active ? " is-current" : ""}`;
+    btn.setAttribute("aria-pressed", String(active));
+    btn.title = seasonAnime.title;
+
+    const label = document.createElement("span");
+    label.textContent = seasonAnime.seasonLabel || seasonAnime.title;
+    btn.append(label);
+
+    if (seasonAnime.episodes) {
+      const ep = document.createElement("span");
+      ep.className = "season-chip-ep";
+      ep.textContent = `${seasonAnime.episodes}ep`;
+      btn.append(ep);
+    }
+
+    btn.addEventListener("click", () => {
+      if (seasonAnime.id !== state.activeAnime?.id) {
+        onSelect(seasonAnime);
+      }
+    });
+    fragment.append(btn);
+  });
+  container.append(fragment);
+}
+
+function populateDetailContent(anime) {
   state.activeAnime = anime;
-  state.lastFocusedElement = document.activeElement;
   elements.detailArt.src = anime.bannerImage || anime.coverImage || "";
   elements.detailArt.hidden = !anime.bannerImage && !anime.coverImage;
   if (anime.coverImage) {
@@ -810,8 +897,7 @@ function openDetails(anime) {
   updateSaveButton();
   elements.episodeCount.textContent = "Loading";
   elements.episodeList.innerHTML = '<p class="inline-loading">Finding episodes…</p>';
-  showModal(elements.detailModal);
-  elements.detailModal.querySelector(".modal-close").focus();
+
   fetchEpisodes(anime).then((episodes) => {
     if (state.activeAnime?.id !== anime.id || elements.detailModal.hidden) return;
     state.episodes = episodes;
@@ -823,6 +909,29 @@ function openDetails(anime) {
     console.error("Could not load anime episodes.", error);
     elements.episodeCount.textContent = "Unavailable";
     elements.episodeList.innerHTML = '<p class="inline-loading">Episodes could not be loaded. Please try again later.</p>';
+  });
+}
+
+function openDetails(anime) {
+  state.lastFocusedElement = document.activeElement;
+  elements.detailSeasonsWrap.hidden = true;
+  populateDetailContent(anime);
+  showModal(elements.detailModal);
+  elements.detailModal.querySelector(".modal-close").focus();
+
+  const onSelectSeason = (seasonAnime) => {
+    populateDetailContent(seasonAnime);
+    const key = extractSeriesKey(seasonAnime.title);
+    const cached = state.seriesCache.get(key) || [];
+    renderSeasonsStrip(elements.detailSeasons, elements.detailSeasonsWrap, cached, seasonAnime, onSelectSeason, elements.detailSeasonsCount);
+  };
+
+  if (Array.isArray(anime.seasons) && anime.seasons.length > 1) {
+    renderSeasonsStrip(elements.detailSeasons, elements.detailSeasonsWrap, anime.seasons, anime, onSelectSeason, elements.detailSeasonsCount);
+  }
+  fetchSeriesSeasons(anime).then((seasons) => {
+    if (state.activeAnime?.id !== anime.id || elements.detailModal.hidden) return;
+    renderSeasonsStrip(elements.detailSeasons, elements.detailSeasonsWrap, seasons, anime, onSelectSeason, elements.detailSeasonsCount);
   });
 }
 
@@ -1043,6 +1152,12 @@ async function startPlayback(anime, episodeNumber = 1, returnFocus = null) {
   state.lastFocusedElement = returnFocus || document.activeElement;
   renderWatchSidebar(anime);
   syncAudioPills();
+  elements.watchSeasonsWrap.hidden = true;
+  const onSelectWatchSeason = (seasonAnime) => startPlayback(seasonAnime, 1, state.lastFocusedElement);
+  fetchSeriesSeasons(anime).then((seasons) => {
+    if (state.activeAnime?.id !== anime.id || elements.playerModal.hidden) return;
+    renderSeasonsStrip(elements.watchSeasons, elements.watchSeasonsWrap, seasons, anime, onSelectWatchSeason);
+  });
   elements.playerLoading.hidden = false;
   elements.playerLoading.querySelector("p").textContent = "Finding the best stream…";
   elements.playerError.hidden = true;
@@ -1274,10 +1389,54 @@ function resetQualitySelect(label) {
 
 function resetCaptionSelect(label) {
   state.captionTracks = [];
+  elements.vpCaptions.replaceChildren();
+  elements.vpCaptions.hidden = true;
+  elements.captionPill.classList.remove("is-active");
   elements.videoPlayer.removeAttribute("crossorigin");
   elements.videoPlayer.querySelectorAll("track[data-managed-caption]").forEach((track) => track.remove());
   elements.captionSelect.replaceChildren(new Option(label, ""));
   elements.captionSelect.disabled = true;
+}
+
+function renderActiveCaptions() {
+  const selected = elements.captionSelect.value === "off" || elements.captionSelect.disabled
+    ? -1
+    : Number(elements.captionSelect.value);
+  const activeTrack = selected >= 0 ? state.captionTracks[selected]?.track : null;
+  const cues = activeTrack?.activeCues;
+  elements.vpCaptions.replaceChildren();
+  if (!cues || !cues.length) {
+    elements.vpCaptions.hidden = true;
+    return;
+  }
+  const fragment = document.createDocumentFragment();
+  for (let i = 0; i < cues.length; i += 1) {
+    const rawText = (typeof cues[i].getCueAsHTML === "function"
+      ? cues[i].getCueAsHTML().textContent
+      : String(cues[i].text || "").replace(/<[^>]+>/g, ""))
+      .replace(/\{\\[^}]+\}/g, "")
+      .trim();
+    if (!rawText) continue;
+    rawText.split(/\r?\n/).forEach((lineText) => {
+      const cleaned = lineText.trim();
+      if (!cleaned) return;
+      const line = document.createElement("span");
+      line.className = "vp-caption-line";
+      line.textContent = cleaned;
+      fragment.append(line);
+    });
+  }
+  elements.vpCaptions.append(fragment);
+  elements.vpCaptions.hidden = elements.vpCaptions.childElementCount === 0;
+}
+
+function applyCaptionSelection() {
+  const selected = elements.captionSelect.value === "off" ? -1 : Number(elements.captionSelect.value);
+  elements.captionPill.classList.toggle("is-active", selected >= 0);
+  state.captionTracks.forEach((track, index) => {
+    track.track.mode = index === selected ? "hidden" : "disabled";
+  });
+  renderActiveCaptions();
 }
 
 function populateCaptionTracks(subtitles) {
@@ -1294,11 +1453,21 @@ function populateCaptionTracks(subtitles) {
     track.srclang = "und";
     track.label = label;
     track.dataset.managedCaption = "true";
+    track.addEventListener("load", renderActiveCaptions);
+    track.track.addEventListener("cuechange", renderActiveCaptions);
     elements.videoPlayer.append(track);
     state.captionTracks.push(track);
     elements.captionSelect.add(new Option(label, String(index)));
   });
   elements.captionSelect.disabled = false;
+
+  if (state.activeType === "sub" && !state.captionsDisabledByUser) {
+    const englishIndex = tracks.findIndex((item) => /\benglish\b|\beng\b/i.test(item.label));
+    elements.captionSelect.value = String(englishIndex >= 0 ? englishIndex : 0);
+  } else {
+    elements.captionSelect.value = "off";
+  }
+  applyCaptionSelection();
 }
 
 function populateQualitySelect(hls) {
@@ -1719,10 +1888,8 @@ function bindEvents() {
     if (Number.isInteger(level) && level >= -1) state.hlsInstance.currentLevel = level;
   });
   elements.captionSelect.addEventListener("change", () => {
-    const selected = elements.captionSelect.value === "off" ? -1 : Number(elements.captionSelect.value);
-    state.captionTracks.forEach((track, index) => {
-      track.track.mode = index === selected ? "showing" : "disabled";
-    });
+    state.captionsDisabledByUser = elements.captionSelect.value === "off";
+    applyCaptionSelection();
   });
   elements.searchInput.addEventListener("input", () => {
     clearTimeout(state.searchTimer);
