@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { apiGet, filterAnime, normalizeAnime, safeEpisodeEmbedUrl, uniqueAnime } from "../api.js";
+import { groupQualityLevels, normalizeSubtitleTracks } from "../playback.js";
+import { readFile } from "node:fs/promises";
+
+test("normalizes AnimeFeed search results for the UI", () => {
+  const anime = normalizeAnime({
+    id: 154587,
+    malId: 52991,
+    title: "Frieren: Beyond Journey’s End",
+    coverImage: "https://images.example/anime.jpg",
+    episodes: 28,
+    score: 8.9,
+    format: "TV",
+    description: "<p>A mage &amp; her friends.<br>After the journey.</p>"
+  });
+
+  assert.equal(anime.id, "154587");
+  assert.equal(anime.anilistId, 154587);
+  assert.equal(anime.malId, "52991");
+  assert.equal(anime.score, 8.9);
+  assert.equal(anime.description, "A mage & her friends. After the journey.");
+  assert.equal(anime.coverImage, "https://images.example/anime.jpg");
+});
+
+test("normalizes seasonal data and safely rejects invalid image protocols", () => {
+  const anime = normalizeAnime({
+    idMal: 61990,
+    title: { english: "Cyberpunk: Edgerunners 2", romaji: "Cyberpunk" },
+    coverImage: { large: "http://images.example/poster.jpg" },
+    bannerImage: "javascript:alert(1)",
+    averageScore: 82,
+    genres: ["Action", 4, "Sci-Fi"]
+  });
+
+  assert.equal(anime.id, "61990");
+  assert.equal(anime.anilistId, null);
+  assert.equal(anime.malId, "61990");
+  assert.equal(anime.title, "Cyberpunk: Edgerunners 2");
+  assert.equal(anime.score, 8.2);
+  assert.equal(anime.coverImage, "");
+  assert.equal(anime.bannerImage, "");
+  assert.deepEqual(anime.genres, ["Action", "Sci-Fi"]);
+  assert.equal(normalizeAnime({ title: "No identifiers" }), null);
+});
+
+test("only accepts HTTPS episode-specific embed links", () => {
+  assert.equal(safeEpisodeEmbedUrl("https://megaplay.buzz/"), "");
+  assert.equal(safeEpisodeEmbedUrl("https://megaplay.buzz"), "");
+  assert.equal(safeEpisodeEmbedUrl("http://megaplay.buzz/embed/episode-1"), "");
+  assert.equal(safeEpisodeEmbedUrl("javascript:alert(1)"), "");
+  assert.equal(safeEpisodeEmbedUrl("https://megaplay.buzz/embed/episode-1"), "https://megaplay.buzz/embed/episode-1");
+});
+
+test("deduplicates equivalent AniList records", () => {
+  const entries = [
+    { id: "154587", anilistId: 154587, malId: "52991" },
+    { id: "52991", anilistId: null, malId: "52991" },
+    { id: "209939", anilistId: 209939, malId: "63816" }
+  ];
+
+  assert.deepEqual(uniqueAnime(entries).map((anime) => anime.id), ["154587", "209939"]);
+});
+
+test("filters and sorts the catalog by genre, format, status, and rating", () => {
+  const anime = [
+    { id: "1", title: "B", genres: ["Action"], format: "TV", status: "RELEASING", score: 8.5, seasonYear: 2025 },
+    { id: "2", title: "A", genres: ["Action", "Drama"], format: "Movie", status: "FINISHED", score: 9.1, seasonYear: 2026 },
+    { id: "3", title: "C", genres: ["Drama"], format: "TV", status: "FINISHED", score: 9.9, seasonYear: 2024 }
+  ];
+
+  assert.deepEqual(
+    filterAnime(anime, { genre: "action", format: "TV", status: "RELEASING" }).map((item) => item.id),
+    ["1"]
+  );
+  assert.deepEqual(
+    filterAnime(anime, { genre: "Action", sortBy: "top-rated" }).map((item) => item.id),
+    ["2", "1"]
+  );
+  assert.deepEqual(
+    filterAnime(anime, { sortBy: "a-z" }).map((item) => item.title),
+    ["A", "B", "C"]
+  );
+});
+
+test("groups stream levels by resolution and uses the highest bitrate per quality", () => {
+  assert.deepEqual(groupQualityLevels([
+    { height: 720, bitrate: 1200000 },
+    { height: 1080, bitrate: 2400000 },
+    { height: 720, bitrate: 1800000 },
+    { height: 0, bitrate: 5000000 },
+    { height: "bad", bitrate: 4000000 }
+  ]), [
+    { height: 1080, index: 1 },
+    { height: 720, index: 2 }
+  ]);
+  assert.deepEqual(groupQualityLevels(null), []);
+});
+
+test("keeps only safe HTTPS subtitle tracks and provides readable labels", () => {
+  assert.deepEqual(normalizeSubtitleTracks([
+    { url: "https://animefeed-api.vercel.app/api/proxy/subtitle?url=caption.vtt", lang: "English" },
+    { url: "javascript:alert(1)", lang: "Unsafe" },
+    { url: "https://captions.example/sub.vtt" },
+    null
+  ]), [
+    { url: "https://animefeed-api.vercel.app/api/proxy/subtitle?url=caption.vtt", label: "English" },
+    { url: "https://captions.example/sub.vtt", label: "Captions" }
+  ]);
+  assert.deepEqual(normalizeSubtitleTracks({}), []);
+});
+
+test("returns parsed API data and surfaces unsuccessful responses", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, "https://animefeed-api.vercel.app/api/search?q=Frieren");
+    assert.equal(options.headers.Accept, "application/json");
+    return Response.json({ results: [{ id: 154587 }] });
+  };
+  assert.deepEqual(await apiGet("/api/search?q=Frieren"), { results: [{ id: 154587 }] });
+
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: "Rate limited" }), { status: 429 });
+  await assert.rejects(apiGet("/api/search?q=Frieren"), /Rate limited/);
+});
+
+test("the app's queried HTML IDs exist in the page", async () => {
+  const [html, app] = await Promise.all([
+    readFile(new URL("../index.html", import.meta.url), "utf8"),
+    readFile(new URL("../app.js", import.meta.url), "utf8")
+  ]);
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]));
+  const queriedIds = [...app.matchAll(/document\.querySelector\("#([^"]+)"\)/g)].map((match) => match[1]);
+
+  assert.equal(ids.size, [...html.matchAll(/\bid="([^"]+)"/g)].length, "HTML IDs should be unique");
+  assert.ok(queriedIds.length > 0);
+  queriedIds.forEach((id) => assert.ok(ids.has(id), `Missing #${id} in index.html`));
+});
+
+test("the homepage has discoverable categories, a global search, and responsive navigation", async () => {
+  const [html, css] = await Promise.all([
+    readFile(new URL("../index.html", import.meta.url), "utf8"),
+    readFile(new URL("../styles.css", import.meta.url), "utf8")
+  ]);
+
+  assert.match(html, /id="search-input"/);
+  assert.match(html, /id="categories"/);
+  assert.match(html, /id="shelf-list"/);
+  assert.match(css, /@media \(max-width: 1050px\)/);
+  assert.match(css, /@media \(max-width: 760px\)/);
+  assert.match(css, /@media \(max-width: 420px\)/);
+  assert.match(css, /grid-template-areas: "brand nav" "search search"/);
+  assert.match(css, /\.shelf-track \{[^}]*overflow-x: auto/s);
+});

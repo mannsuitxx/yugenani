@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b0b10">
+    <meta name="description" content="Browse seasonal anime, filter the catalog, and save shows to your list.">
+    <title>Yugen — Anime catalog</title>
+    <link rel="preconnect" href="https://animefeed-api.vercel.app">
+    <link rel="preconnect" href="https://s4.anilist.co">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=6">
+    <script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+    <script type="module" src="app.js?v=6"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#" id="brand-home" aria-label="Yugen home">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span>yugen<span class="brand-period">.</span></span>
+      </a>
+
+      <nav class="main-nav" aria-label="Main navigation">
+        <a class="nav-link nav-link--active" href="#discover" data-nav="discover">Discover</a>
+        <a class="nav-link" href="#seasonal" data-nav="seasonal">Catalog</a>
+        <button class="nav-link nav-list-button" type="button" data-nav="list" aria-pressed="false">
+          <svg class="nav-list-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span class="nav-list-label">Watchlist</span>
+          <span class="list-count">0</span>
+        </button>
+      </nav>
+
+      <div class="header-actions" id="header-search-wrap">
+        <label class="search-box" for="search-input">
+          <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
+          <input id="search-input" type="search" placeholder="Search anime titles…" autocomplete="off" aria-expanded="false" aria-controls="search-dropdown" aria-autocomplete="list">
+          <button class="search-clear-btn" id="search-clear-btn" type="button" aria-label="Clear search" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+          </button>
+          <a class="search-filter-pill" href="#seasonal" id="search-filter-link" title="Jump to filters">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+            <span>Filter</span>
+          </a>
+          <kbd aria-hidden="true">/</kbd>
+        </label>
+        <div class="search-dropdown glass-panel" id="search-dropdown" role="listbox" aria-label="Search results" hidden>
+          <div class="search-dropdown-head">
+            <span id="search-dropdown-query">Searching…</span>
+            <span id="search-dropdown-count"></span>
+          </div>
+          <div class="search-dropdown-list" id="search-dropdown-list"></div>
+          <button class="search-dropdown-all" id="search-dropdown-all" type="button" hidden>
+            <span>View all results</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero-shell page-shell" id="discover" aria-labelledby="hero-title">
+        <div class="hero" id="hero">
+          <img class="hero-art" id="hero-art" alt="" aria-hidden="true">
+          <div class="hero-shade"></div>
+          <div class="hero-content">
+            <div class="hero-copy">
+              <div class="eyebrow"><span class="live-dot"></span><span id="hero-kicker">#1 SPOTLIGHT</span></div>
+              <h1 id="hero-title">Find your<br><span>next series.</span></h1>
+              <div class="hero-meta" id="hero-meta">
+                <span class="meta-score">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                  <span id="hero-score">—</span>
+                </span>
+                <span class="meta-separator" aria-hidden="true"></span>
+                <span id="hero-format">A handpicked watchlist</span>
+                <span class="meta-badge-hd">HD</span>
+              </div>
+              <div class="hero-genres" id="hero-genres" hidden></div>
+              <p class="hero-description" id="hero-description">Browse seasonal anime, save shows, and find your next series.</p>
+              <div class="hero-actions">
+                <button class="button button--primary" id="hero-watch" type="button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"></path></svg>
+                  <span>Watch Now</span>
+                </button>
+                <button class="button button--glass" id="hero-details" type="button">
+                  <span>Details</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                </button>
+                <button class="button button--glass button--icon-label" id="hero-save" type="button" aria-pressed="false" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>
+                  <span>Add to list</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="hero-switcher" id="hero-switcher" hidden aria-label="Spotlight series switcher">
+              <div class="hero-thumbs" id="hero-thumbs"></div>
+              <div class="hero-switcher-arrows">
+                <button class="hero-arrow-btn" id="hero-prev" type="button" aria-label="Previous spotlight">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                </button>
+                <button class="hero-arrow-btn" id="hero-next" type="button" aria-label="Next spotlight">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="home-shelves page-shell" id="categories" aria-label="Anime categories">
+        <div id="shelf-list"></div>
+      </section>
+
+      <section class="content-section page-shell" id="seasonal" aria-labelledby="section-title">
+        <div class="section-heading">
+          <div class="section-title-block">
+            <span class="heading-bar" aria-hidden="true"></span>
+            <div>
+              <div class="heading-overline"><span id="season-label">CURRENT SEASON</span></div>
+              <h2 id="section-title">Browse anime<span class="heading-dot">.</span></h2>
+            </div>
+          </div>
+          <div class="catalog-toolbar">
+            <label class="catalog-select">
+              <span class="select-label">Genre</span>
+              <select id="genre-filter" aria-label="Filter anime by genre">
+                <option value="all">All genres</option>
+              </select>
+              <svg class="select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+            </label>
+            <label class="catalog-select catalog-select--optional">
+              <span class="select-label">Format</span>
+              <select id="format-filter" aria-label="Filter anime by format">
+                <option value="all">All formats</option>
+              </select>
+              <svg class="select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+            </label>
+            <label class="catalog-select catalog-select--optional">
+              <span class="select-label">Status</span>
+              <select id="status-filter" aria-label="Filter anime by release status">
+                <option value="all">Any status</option>
+                <option value="RELEASING">Airing</option>
+                <option value="FINISHED">Complete</option>
+              </select>
+              <svg class="select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+            </label>
+            <label class="catalog-select">
+              <span class="select-label">Sort</span>
+              <select id="sort-filter" aria-label="Sort anime">
+                <option value="top-rated">Top rated</option>
+                <option value="relevance">Relevance</option>
+                <option value="a-z">A–Z</option>
+                <option value="newest">Newest</option>
+              </select>
+              <svg class="select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+            </label>
+            <div class="view-switch" role="group" aria-label="Catalog layout">
+              <button class="view-button is-active" type="button" data-view="grid" aria-label="Grid view" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+              </button>
+              <button class="view-button" type="button" data-view="list" aria-label="Compact list view" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"></path></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="catalog-summary">
+          <span id="catalog-count" aria-live="polite"></span>
+          <button class="clear-filters" id="clear-filters" type="button" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+            <span>Reset filters</span>
+          </button>
+        </div>
+
+        <div class="status-banner" id="status-banner" role="status" aria-live="polite" hidden>
+          <span id="status-message"></span>
+          <button type="button" id="retry-button">Try again</button>
+        </div>
+
+        <div class="anime-track" id="anime-track" aria-live="polite">
+          <div class="skeleton-card" aria-hidden="true"><span></span><i></i><i></i></div>
+          <div class="skeleton-card" aria-hidden="true"><span></span><i></i><i></i></div>
+          <div class="skeleton-card" aria-hidden="true"><span></span><i></i><i></i></div>
+          <div class="skeleton-card" aria-hidden="true"><span></span><i></i><i></i></div>
+          <div class="skeleton-card" aria-hidden="true"><span></span><i></i><i></i></div>
+          <div class="skeleton-card" aria-hidden="true"><span></span><i></i><i></i></div>
+        </div>
+
+        <div class="load-more-wrap">
+          <button class="button button--glass load-more-button" id="load-more" type="button" hidden>
+            <span id="load-more-label">Show more</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"></path></svg>
+          </button>
+        </div>
+
+        <div class="search-empty" id="search-empty" hidden>
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path><path d="M8.5 11h5"></path></svg>
+          </div>
+          <h3>No anime matches these filters</h3>
+          <p>Try adjusting your search query or resetting the active filters.</p>
+          <button class="button button--glass" id="clear-search" type="button">Reset view</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer page-shell">
+      <a class="brand brand--footer" href="#" id="footer-home" aria-label="Yugen home">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span>yugen<span class="brand-period">.</span></span>
+      </a>
+      <span class="footer-note">A QUIETER WAY TO FIND YOUR NEXT SERIES</span>
+      <a class="footer-credit" href="https://animefeed-api.vercel.app/" target="_blank" rel="noreferrer">
+        <span>DATA BY ANIMEFEED API</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"></path></svg>
+      </a>
+    </footer>
+
+    <div class="modal-backdrop" id="detail-modal" hidden>
+      <section class="detail-dialog glass-panel" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+        <button class="modal-close" type="button" data-close="detail-modal" aria-label="Close details">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+        </button>
+        <div class="detail-banner">
+          <img id="detail-art" alt="" aria-hidden="true">
+          <div class="detail-banner-shade"></div>
+          <div class="detail-header">
+            <img class="detail-poster" id="detail-poster" alt="" hidden>
+            <div class="detail-title-wrap">
+              <p class="section-kicker">SERIES DETAILS</p>
+              <h2 id="detail-title"></h2>
+              <div class="detail-meta" id="detail-meta"></div>
+              <div class="detail-genres" id="detail-genres"></div>
+            </div>
+          </div>
+        </div>
+        <div class="detail-body">
+          <p class="detail-description" id="detail-description"></p>
+          <div class="detail-actions">
+            <button class="button button--primary" id="detail-watch" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"></path></svg>
+              <span>Watch episode 1</span>
+            </button>
+            <button class="button button--glass" id="detail-save" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>
+              <span>Add to my list</span>
+            </button>
+          </div>
+          <div class="episode-heading"><h3>Episodes</h3><span id="episode-count"></span></div>
+          <div class="episode-list" id="episode-list"><p class="inline-loading">Finding episodes…</p></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="modal-backdrop modal-backdrop--player" id="player-modal" hidden>
+      <section class="player-dialog glass-panel" role="dialog" aria-modal="true" aria-labelledby="player-title">
+        <div class="player-topline">
+          <div class="player-breadcrumb" id="player-breadcrumb">
+            <span class="crumb-root">Discover</span>
+            <span class="crumb-sep">/</span>
+            <span id="player-crumb-format">TV</span>
+            <span class="crumb-sep">/</span>
+            <span id="player-crumb-title">Series</span>
+            <span class="crumb-sep">/</span>
+            <span class="crumb-current" id="player-crumb-ep">Ep 1</span>
+          </div>
+          <div class="player-header-actions">
+            <button class="theater-button" id="theater-button" type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+              <span>Fullscreen</span>
+            </button>
+            <button class="modal-close" type="button" data-close="player-modal" aria-label="Close player">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="player-workspace">
+          <aside class="watch-sidebar" aria-label="Series information">
+            <div class="watch-sidebar-head">
+              <img class="watch-poster" id="watch-poster" alt="" hidden>
+              <div>
+                <h2 class="watch-series-title" id="player-title"></h2>
+                <div class="watch-badges" id="watch-badges"></div>
+              </div>
+            </div>
+            <p class="watch-description" id="watch-description"></p>
+            <dl class="watch-facts" id="watch-facts"></dl>
+            <div class="watch-sidebar-actions">
+              <button class="button button--glass watch-save-btn" id="watch-save" type="button" aria-pressed="false">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>
+                <span>Add to list</span>
+              </button>
+            </div>
+          </aside>
+
+          <div class="player-main">
+            <div class="video-frame" id="video-frame">
+              <div class="player-loading" id="player-loading"><span class="loader"></span><p>Finding the best stream…</p></div>
+              <video id="video-player" playsinline hidden></video>
+              <iframe id="embed-player" title="Anime stream player" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen hidden></iframe>
+
+              <div class="custom-player-ui" id="custom-player-ui" hidden>
+                <button class="player-center-play" id="player-center-play" type="button" aria-label="Play or pause video">
+                  <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"></path></svg>
+                </button>
+
+                <div class="player-chrome" id="player-chrome">
+                  <div class="player-progress" id="player-progress" role="slider" tabindex="0" aria-label="Seek video" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <div class="player-progress-track">
+                      <div class="player-progress-buffer" id="player-progress-buffer"></div>
+                      <div class="player-progress-fill" id="player-progress-fill"></div>
+                    </div>
+                    <div class="player-progress-thumb" id="player-progress-thumb"></div>
+                    <span class="player-time-tooltip" id="player-time-tooltip" hidden>0:00</span>
+                  </div>
+
+                  <div class="player-controls-row">
+                    <div class="player-controls-left">
+                      <button class="vp-btn" id="vp-play-btn" type="button" aria-label="Play">
+                        <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"></path></svg>
+                      </button>
+                      <button class="vp-btn vp-btn--skip" id="vp-rewind-btn" type="button" aria-label="Rewind 10 seconds" title="Rewind 10s (J)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg>
+                        <span>10</span>
+                      </button>
+                      <button class="vp-btn vp-btn--skip" id="vp-forward-btn" type="button" aria-label="Forward 10 seconds" title="Forward 10s (L)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path><path d="M21 3v5h-5"></path></svg>
+                        <span>10</span>
+                      </button>
+
+                      <div class="vp-volume-group">
+                        <button class="vp-btn" id="vp-mute-btn" type="button" aria-label="Mute">
+                          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+                        </button>
+                        <input class="vp-volume-slider" id="vp-volume-slider" type="range" min="0" max="1" step="0.02" value="1" aria-label="Volume">
+                      </div>
+
+                      <span class="vp-time" id="vp-time">0:00 / 0:00</span>
+                    </div>
+
+                    <div class="player-controls-right">
+                      <button class="vp-pill-btn" id="vp-speed-btn" type="button" aria-label="Playback speed" title="Playback speed">1x</button>
+
+                      <label class="frame-select-pill" title="Video quality">
+                        <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"></path></svg>
+                        <select id="quality-select" aria-label="Video quality" disabled><option>Auto</option></select>
+                        <svg class="select-chevron" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+                      </label>
+
+                      <label class="frame-select-pill" title="Subtitles and captions">
+                        <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"></rect><path d="M7 15h4M15 15h2M7 11h2M13 11h4"></path></svg>
+                        <select id="caption-select" aria-label="Captions" disabled><option>Off</option></select>
+                        <svg class="select-chevron" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+                      </label>
+
+                      <button class="vp-btn" id="vp-pip-btn" type="button" aria-label="Picture in Picture" title="Picture in Picture">
+                        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="15" rx="2"></rect><rect x="12" y="10" width="8" height="6" rx="1"></rect></svg>
+                      </button>
+
+                      <button class="vp-btn" id="vp-fullscreen-btn" type="button" aria-label="Toggle fullscreen" title="Fullscreen (F)">
+                        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="player-error" id="player-error" hidden></div>
+            </div>
+
+            <div class="watch-utility-bar">
+              <div class="episode-nav-group" role="group" aria-label="Episode navigation">
+                <button class="player-icon-button" id="prev-episode" type="button" aria-label="Previous episode" disabled>
+                  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                  <span>Prev Ep</span>
+                </button>
+                <button class="player-icon-button" id="next-episode" type="button" aria-label="Next episode" disabled>
+                  <span>Next Ep</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                </button>
+              </div>
+              <div class="watch-utility-toggles">
+                <button class="utility-toggle is-active" id="autonext-toggle" type="button" aria-pressed="true" title="Automatically play next episode when video ends">
+                  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4l10 8-10 8V4z"></path><path d="M19 5v14"></path></svg>
+                  <span>Auto-next</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="watch-control-card">
+              <div class="watch-now-meta">
+                <span class="section-kicker"><span class="live-dot" aria-hidden="true"></span> YOU ARE WATCHING</span>
+                <strong id="watch-episode-label">Episode 1</strong>
+                <span class="watch-hint">If the current server doesn’t play, switch servers below.</span>
+              </div>
+              <div class="watch-server-rows">
+                <div class="watch-pill-row">
+                  <span class="watch-row-label">Audio</span>
+                  <div class="pill-group" id="audio-pills" role="group" aria-label="Audio track">
+                    <button class="pill-choice is-active" type="button" data-audio="sub">SUB</button>
+                    <button class="pill-choice" type="button" data-audio="dub">DUB</button>
+                  </div>
+                </div>
+                <div class="watch-pill-row">
+                  <span class="watch-row-label">Servers</span>
+                  <div class="pill-group" id="server-pills" role="group" aria-label="Stream servers"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="up-next">
+            <div class="up-next-heading">
+              <div class="up-next-title-group">
+                <span class="heading-bar heading-bar--sm" aria-hidden="true"></span>
+                <h3>Episodes</h3>
+                <span class="ep-total-pill" id="player-episode-count"></span>
+              </div>
+              <div class="up-next-tools">
+                <select class="ep-range-select" id="episode-range-select" aria-label="Episode range" hidden></select>
+                <div class="view-switch view-switch--sm" role="group" aria-label="Episode layout">
+                  <button class="view-button is-active" type="button" data-ep-view="grid" aria-label="Numbered grid" aria-pressed="true">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+                  </button>
+                  <button class="view-button" type="button" data-ep-view="list" aria-label="Titled list" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"></path></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="player-episode-list player-episode-list--grid" id="player-episode-list"></div>
+          </aside>
+        </div>
+      </section>
+    </div>
+
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>
