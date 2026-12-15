@@ -3870,4 +3870,30 @@ main.is-view-leaving {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+
+  .welcome-splash {
+    transition: opacity 0.28s ease !important;
+  }
+
+  .welcome-splash.is-leaving,
+  body.is-entering .topbar,
+  body.is-entering main,
+  main.is-view-leaving {
+    transform: none !important;
+  }
+
+  main {
+    transition: opacity 0.22s ease !important;
+  }
+
+  body.is-entered .topbar,
+  body.is-entered main {
+    animation: fade-in-only 0.3s ease both !important;
+    animation-duration: 0.3s !important;
+  }
+}
+
+@keyframes fade-in-only {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }

@@ -263,16 +263,21 @@ async function loadHome(options = {}) {
     hideStatus();
   }
   try {
-    const [season, featuredSearch] = await Promise.all([
+    const [seasonResult, featuredResult] = await Promise.allSettled([
       apiGet("/api/anilist/season", { signal: state.homeController.signal }),
       apiGet(`/api/search?q=${encodeURIComponent(DEFAULT_FEATURED_QUERY)}`, { signal: state.homeController.signal })
     ]);
+    if (seasonResult.status === "rejected" && featuredResult.status === "rejected") {
+      throw seasonResult.reason;
+    }
+    const season = seasonResult.status === "fulfilled" ? seasonResult.value : {};
+    const featuredSearch = featuredResult.status === "fulfilled" ? featuredResult.value : {};
     const seasonalAnime = Array.isArray(season.media) ? season.media.map(normalizeAnime).filter(Boolean) : [];
     const featuredAnime = Array.isArray(featuredSearch.results)
       ? featuredSearch.results.map(normalizeAnime).filter(Boolean)[0]
       : null;
 
-    const catalog = uniqueAnime(seasonalAnime);
+    const catalog = uniqueAnime(seasonalAnime.length ? seasonalAnime : (featuredSearch.results || []).map(normalizeAnime).filter(Boolean));
     const spotlightPool = uniqueAnime([
       ...(featuredAnime ? [featuredAnime] : []),
       ...[...catalog].sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
@@ -303,9 +308,13 @@ async function loadHome(options = {}) {
     if (silent || state.showingSaved || state.isSearchResults) return;
     state.catalog = [];
     state.visibleCatalog = [];
+    state.spotlights = [];
+    state.featured = null;
     if (elements.discoverSection) elements.discoverSection.hidden = false;
     if (elements.homeShelves) elements.homeShelves.hidden = false;
     elements.seasonalSection?.classList.remove("content-section--standalone");
+    renderFeatured(true);
+    renderSpotlightSwitcher();
     renderShelves();
     renderCatalog();
     elements.searchEmpty.hidden = true;
@@ -364,14 +373,18 @@ function renderSpotlightSwitcher() {
   });
 }
 
-function renderFeatured() {
+function renderFeatured(hasError = false) {
   const anime = state.featured;
   if (!anime) {
-    elements.heroTitle.innerHTML = "Find your<br><span>next series.</span>";
-    elements.heroDescription.textContent = "Browse the current season, filter the catalog, and save series for later.";
+    elements.heroTitle.innerHTML = hasError
+      ? "Catalog<br><span>unavailable.</span>"
+      : "Loading<br><span>catalog…</span>";
+    elements.heroDescription.textContent = hasError
+      ? "The anime feed could not be reached. Please try again in a moment."
+      : "Fetching seasonal anime and spotlight artwork.";
     elements.heroScore.textContent = "—";
-    elements.heroFormat.textContent = "A handpicked watchlist";
-    elements.heroKicker.textContent = "#1 SPOTLIGHT";
+    elements.heroFormat.textContent = hasError ? "Connection issue" : "Fetching series";
+    elements.heroKicker.textContent = hasError ? "STATUS" : "#1 SPOTLIGHT";
     elements.heroGenres.replaceChildren();
     elements.heroGenres.hidden = true;
     elements.heroSave.hidden = true;
@@ -2377,26 +2390,21 @@ let splashFrameId = 0;
 let splashHoldTimer = 0;
 let splashCleanupTimer = 0;
 
-function waitForImageReady(img, timeoutMs = 1800) {
+function waitForImageReady(img, timeoutMs = 1600) {
   if (!img || !img.getAttribute("src")) return Promise.resolve();
   img.loading = "eager";
-  const settle = () => (typeof img.decode === "function" ? img.decode().catch(() => {}) : Promise.resolve());
-  if (img.complete) return settle();
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      window.clearTimeout(timer);
-      img.removeEventListener("load", onLoad);
-      img.removeEventListener("error", finish);
-      resolve();
-    };
-    const onLoad = () => settle().finally(finish);
-    const timer = window.setTimeout(finish, timeoutMs);
-    img.addEventListener("load", onLoad, { once: true });
-    img.addEventListener("error", finish, { once: true });
-  });
+  const decodeSafe = () => (typeof img.decode === "function" ? img.decode().catch(() => {}) : Promise.resolve());
+  const work = img.complete
+    ? decodeSafe()
+    : new Promise((resolve) => {
+        const done = () => resolve();
+        img.addEventListener("load", () => decodeSafe().finally(done), { once: true });
+        img.addEventListener("error", done, { once: true });
+      });
+  return Promise.race([
+    work,
+    new Promise((resolve) => window.setTimeout(resolve, timeoutMs))
+  ]);
 }
 
 async function waitForInitialMediaReady() {
@@ -2406,7 +2414,10 @@ async function waitForInitialMediaReady() {
     ...Array.from(document.querySelectorAll("#shelf-list .anime-shelf:first-child .shelf-track img, #anime-track img")).slice(0, 12)
   ].filter(Boolean);
   if (!eagerImages.length) return;
-  await Promise.all(eagerImages.map((img) => waitForImageReady(img, 1800)));
+  await Promise.race([
+    Promise.all(eagerImages.map((img) => waitForImageReady(img, 1600))),
+    new Promise((resolve) => window.setTimeout(resolve, 1800))
+  ]);
   if (elements.heroArt?.complete && elements.heroArt?.naturalWidth > 0) {
     elements.heroArt.classList.add("is-loaded");
   }
@@ -2460,9 +2471,7 @@ function dismissWelcomeSplash() {
 }
 
 function runInitialLoadWithSplash() {
-  const reducedMotion = prefersReducedMotion();
-  if (reducedMotion || !elements.welcomeSplash) {
-    if (elements.welcomeSplash) elements.welcomeSplash.hidden = true;
+  if (!elements.welcomeSplash) {
     document.body.classList.add("is-entered");
     loadHome();
     return;
