@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { apiGet, extractSeriesKey, filterAnime, groupCatalogBySeries, groupSeriesSeasons, normalizeAnime, safeEpisodeEmbedUrl, uniqueAnime } from "../api.js";
+import { apiGet, extractSeriesKey, filterAnime, groupCatalogBySeries, groupSeriesSeasons, normalizeAnime, safeEpisodeEmbedUrl, safeStreamUrl, uniqueAnime } from "../api.js";
 import { groupQualityLevels, normalizeSubtitleTracks } from "../playback.js";
+import { isAllowedApiPath, proxyApiRequest, resolvePublicAsset, rewritePlaylistText } from "../proxy.js";
 import { readFile } from "node:fs/promises";
 
 test("normalizes AnimeFeed search results for the UI", () => {
@@ -98,29 +99,35 @@ test("groups stream levels by resolution and uses the highest bitrate per qualit
   assert.deepEqual(groupQualityLevels(null), []);
 });
 
-test("keeps only safe HTTPS subtitle tracks and provides readable labels", () => {
+test("keeps only safe HTTPS or same-origin proxy subtitle tracks and provides readable labels", () => {
   assert.deepEqual(normalizeSubtitleTracks([
-    { url: "https://animefeed-api.vercel.app/api/proxy/subtitle?url=caption.vtt", lang: "English" },
+    { url: "/api/proxy/subtitle?url=caption.vtt", lang: "English" },
+    { url: "//evil.example/sub.vtt", lang: "ProtocolRelative" },
+    { url: "https://cdn.example/preview/thumbnails.vtt", lang: "Unknown" },
     { url: "javascript:alert(1)", lang: "Unsafe" },
     { url: "https://captions.example/sub.vtt" },
     null
   ]), [
-    { url: "https://animefeed-api.vercel.app/api/proxy/subtitle?url=caption.vtt", label: "English" },
+    { url: "/api/proxy/subtitle?url=caption.vtt", label: "English" },
     { url: "https://captions.example/sub.vtt", label: "Captions" }
   ]);
   assert.deepEqual(normalizeSubtitleTracks({}), []);
+  assert.equal(safeStreamUrl("/api/proxy/hls?url=abc"), "/api/proxy/hls?url=abc");
+  assert.equal(safeStreamUrl("/api/proxy/../.env"), "");
+  assert.equal(safeStreamUrl("//evil.example/hls.m3u8"), "");
 });
 
-test("returns parsed API data and surfaces unsuccessful responses", async (t) => {
+test("returns parsed same-origin API data and surfaces unsuccessful responses", async (t) => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
 
   globalThis.fetch = async (url, options) => {
-    assert.equal(url, "https://animefeed-api.vercel.app/api/search?q=Frieren");
+    assert.equal(url, "/api/search?q=Frieren");
     assert.equal(options.headers.Accept, "application/json");
     return Response.json({ results: [{ id: 154587 }] });
   };
   assert.deepEqual(await apiGet("/api/search?q=Frieren"), { results: [{ id: 154587 }] });
+  await assert.rejects(apiGet("https://evil.example/api/search"), /Invalid API endpoint/);
 
   globalThis.fetch = async () => new Response(JSON.stringify({ error: "Rate limited" }), { status: 429 });
   await assert.rejects(apiGet("/api/search?q=Frieren"), /Rate limited/);
@@ -181,4 +188,56 @@ test("extracts canonical series keys and groups seasons in order", () => {
   assert.equal(catalog[0].title, "Attack on Titan");
   assert.equal(catalog[0].seasons.length, 4);
   assert.equal(catalog[1].title, "Unrelated Show");
+});
+
+test("proxy enforces endpoint allowlist, blocks secret files, and hides upstream URLs", async () => {
+  assert.equal(isAllowedApiPath("/api/anilist/season"), true);
+  assert.equal(isAllowedApiPath("/api/watch/anikoto/154587/1/dub"), true);
+  assert.equal(isAllowedApiPath("/api/proxy/hls"), true);
+  assert.equal(isAllowedApiPath("/api/../.env"), false);
+  assert.equal(isAllowedApiPath("/api/unknown"), false);
+
+  const root = process.cwd();
+  assert.ok(resolvePublicAsset("/", root));
+  assert.ok(resolvePublicAsset("/styles.css", root));
+  assert.equal(resolvePublicAsset("/.env", root), null);
+  assert.equal(resolvePublicAsset("/server.js", root), null);
+  assert.equal(resolvePublicAsset("/proxy.js", root), null);
+  assert.equal(resolvePublicAsset("/package.json", root), null);
+
+  const upstream = "https://private-upstream.example";
+  const result = await proxyApiRequest({
+    pathname: "/api/watch/anikoto/154587/1/dub",
+    search: "?server=HD-2",
+    apiBase: upstream,
+    fetchImpl: async (url) => {
+      assert.equal(url, "https://private-upstream.example/api/watch/anikoto/154587/1/dub?server=HD-2");
+      return Response.json({
+        hlsProxyUrl: "https://private-upstream.example/api/proxy/hls?url=abc",
+        subtitles: [{ url: "https://private-upstream.example/api/proxy/subtitle?url=sub.vtt", lang: "English" }],
+        detail: "internal stack trace"
+      });
+    }
+  });
+
+  assert.equal(result.status, 200);
+  const parsed = JSON.parse(result.body);
+  assert.equal(parsed.hlsProxyUrl, "/api/proxy/hls?url=abc");
+  assert.equal(parsed.subtitles[0].url, "/api/proxy/subtitle?url=sub.vtt");
+  assert.equal("detail" in parsed, false);
+
+  assert.equal(
+    rewritePlaylistText("#EXTM3U\nhttps://private-upstream.example/api/proxy/hls?url=seg.ts", upstream),
+    "#EXTM3U\n/api/proxy/hls?url=seg.ts"
+  );
+
+  const clientFiles = await Promise.all([
+    readFile(new URL("../index.html", import.meta.url), "utf8"),
+    readFile(new URL("../api.js", import.meta.url), "utf8"),
+    readFile(new URL("../app.js", import.meta.url), "utf8"),
+    readFile(new URL("../playback.js", import.meta.url), "utf8")
+  ]);
+  clientFiles.forEach((content) => {
+    assert.equal(content.includes("animefeed-api.vercel.app"), false, "Upstream API URL must not appear in client files");
+  });
 });

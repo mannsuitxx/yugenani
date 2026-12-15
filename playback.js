@@ -1,4 +1,4 @@
-import { safeHttpsUrl } from "./api.js";
+import { safeStreamUrl } from "./api.js";
 
 export function groupQualityLevels(levels) {
   if (!Array.isArray(levels)) return [];
@@ -25,8 +25,8 @@ export function normalizeSubtitleTracks(subtitles) {
 
   return subtitles.flatMap((subtitle) => {
     if (!subtitle || typeof subtitle !== "object") return [];
-    const url = safeHttpsUrl(subtitle.url);
-    if (!url) return [];
+    const url = safeStreamUrl(subtitle.url);
+    if (!url || /thumbnails?\.vtt/i.test(url)) return [];
     const label = typeof subtitle.lang === "string" && subtitle.lang.trim()
       ? subtitle.lang.trim()
       : "Captions";

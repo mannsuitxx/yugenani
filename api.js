@@ -1,4 +1,4 @@
-export const API_BASE = "https://animefeed-api.vercel.app";
+export const API_BASE = "";
 
 export function safeHttpsUrl(value) {
   if (typeof value !== "string" || !value) return "";
@@ -8,6 +8,14 @@ export function safeHttpsUrl(value) {
   } catch {
     return "";
   }
+}
+
+export function safeStreamUrl(value) {
+  if (typeof value !== "string" || !value) return "";
+  if (value.startsWith("/api/proxy/") && !value.includes("..") && !value.includes("\\") && !value.includes("\0")) {
+    return value;
+  }
+  return safeHttpsUrl(value);
 }
 
 export function safeEpisodeEmbedUrl(value) {
@@ -214,6 +222,9 @@ export function groupCatalogBySeries(items) {
 }
 
 export async function apiGet(path, options = {}) {
+  if (typeof path !== "string" || !path.startsWith("/api/")) {
+    throw new Error("Invalid API endpoint.");
+  }
   const response = await fetch(`${API_BASE}${path}`, {
     headers: { Accept: "application/json" },
     signal: options.signal

@@ -1,20 +1,28 @@
 # Yugen
 
-A responsive anime discovery and streaming interface powered by the [AnimeFeed API](https://animefeed-api.vercel.app/).
+A responsive anime discovery and streaming interface backed by a lightweight server-side API proxy so upstream endpoints stay in `.env` and never appear in client code.
 
-## Run locally
+## Setup & Run Locally
 
-This is a static site. From this folder, start any local HTTP server; for example:
+1. Copy `.env.example` to `.env` and set your upstream API URL:
 
 ```powershell
-python -m http.server 4173
+Copy-Item .env.example .env
 ```
 
-Then open `http://localhost:4173`.
+2. Start the Node server:
+
+```powershell
+npm start
+```
+
+3. Open `http://localhost:4173`.
+
+> Note: Running with a plain static file server (such as `python -m http.server`) will not load `.env` or proxy `/api/*` requests. Use `npm start` locally or deploy with the included `api/[...path].js` serverless proxy (with `ANIMEFEED_API_BASE` configured in your hosting environment variables).
 
 ## Tests
 
-Run the API and data-normalization tests with:
+Run the unit, proxy-security, and UI integrity tests with:
 
 ```powershell
 npm test
@@ -22,11 +30,7 @@ npm test
 
 ## Features
 
-- Seasonal catalog and live title search from AnimeFeed.
-- Search results update as you type; the homepage groups the seasonal feed into swipeable category shelves.
-- Anime details, episode lists, subtitle/dub choice, provider-server selection, HLS quality selection, and captions when supplied by the selected stream.
-- HLS playback through AnimeFeed's CORS-enabled relay when available, with episode-specific embed fallbacks only (provider homepage URLs are rejected).
-- A locally stored watchlist using browser `localStorage`.
-- Responsive desktop, tablet, and mobile layouts, glass-style panels, motion effects, and reduced-motion support.
-
-The AnimeFeed service and upstream stream availability are external dependencies. When the API supplies an HLS relay URL, the site uses it to load streams whose media host does not allow browser playback. If that relay or provider is unavailable, playback may still fail; the site does not run its own media relay.
+- Animated welcome landing view, seasonal catalog, category shelves, and live search dropdown.
+- Season-wise grouping (`Season 1`–`4`, `Final Season`, `Movies/OVAs`) across search results, details modal, and watch workspace.
+- Custom themed HD HLS player with interactive scrubber, speed control, integrated quality and high-contrast subtitle overlay, plus `SUB`/`DUB` and server persistence across episodes.
+- Server-side `/api/*` proxy with route allowlisting, per-IP rate limiting, security headers, static file allowlisting (blocking `.env` and server files), and upstream URL rewriting.

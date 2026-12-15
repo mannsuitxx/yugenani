@@ -1,4 +1,4 @@
-import { apiGet, extractBaseTitle, extractSeriesKey, filterAnime, groupCatalogBySeries, groupSeriesSeasons, normalizeAnime, safeEpisodeEmbedUrl, safeHttpsUrl, uniqueAnime } from "./api.js";
+import { apiGet, extractBaseTitle, extractSeriesKey, filterAnime, groupCatalogBySeries, groupSeriesSeasons, normalizeAnime, safeEpisodeEmbedUrl, safeHttpsUrl, safeStreamUrl, uniqueAnime } from "./api.js";
 import { groupQualityLevels, normalizeSubtitleTracks } from "./playback.js";
 
 const DEFAULT_FEATURED_QUERY = "Frieren";
@@ -17,6 +17,10 @@ const PLAYBACK_RATES = [0.5, 1, 1.25, 1.5, 2];
 const elements = {
   brandHome: document.querySelector("#brand-home"),
   footerHome: document.querySelector("#footer-home"),
+  landingMosaic: document.querySelector("#landing-mosaic"),
+  landingEnter: document.querySelector("#landing-enter"),
+  landingWatch: document.querySelector("#landing-watch"),
+  landingScrollCue: document.querySelector("#landing-scroll-cue"),
   headerSearchWrap: document.querySelector("#header-search-wrap"),
   heroArt: document.querySelector("#hero-art"),
   heroTitle: document.querySelector("#hero-title"),
@@ -140,7 +144,8 @@ const state = {
   episodeRangeIndex: 0,
   autoNext: true,
   activeSource: DEFAULT_SOURCE,
-  activeType: "sub",
+  activeType: loadStoredAudioType(),
+  preferredServer: loadStoredServer(),
   servers: [],
   activeServerIndex: 0,
   activeFilter: "all",
@@ -169,6 +174,38 @@ const state = {
   lastFocusedElement: null,
   toastTimer: null
 };
+
+function loadStoredAudioType() {
+  try {
+    return localStorage.getItem("yugen-audio-type") === "dub" ? "dub" : "sub";
+  } catch {
+    return "sub";
+  }
+}
+
+function persistAudioType(type) {
+  try {
+    localStorage.setItem("yugen-audio-type", type);
+  } catch {
+    // Ignore storage errors in restricted browsing modes.
+  }
+}
+
+function loadStoredServer() {
+  try {
+    return localStorage.getItem("yugen-preferred-server") || "";
+  } catch {
+    return "";
+  }
+}
+
+function persistPreferredServer(serverName) {
+  try {
+    localStorage.setItem("yugen-preferred-server", serverName);
+  } catch {
+    // Ignore storage errors in restricted browsing modes.
+  }
+}
 
 function loadSavedAnime() {
   try {
@@ -243,6 +280,7 @@ async function loadHome() {
     state.visibleCount = 12;
     renderFeatured();
     renderSpotlightSwitcher();
+    renderLandingMosaic();
     renderShelves();
     applyFilters();
   } catch (error) {
@@ -255,6 +293,27 @@ async function loadHome() {
     elements.searchEmpty.hidden = true;
     showStatus("The anime feed is taking a moment to respond.", true);
   }
+}
+
+function renderLandingMosaic() {
+  const slots = elements.landingMosaic?.querySelectorAll(".mosaic-card");
+  if (!slots?.length) return;
+  const picks = uniqueAnime([
+    ...state.spotlights,
+    ...[...state.catalog].sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
+  ]).filter((item) => item.coverImage).slice(0, slots.length);
+
+  slots.forEach((slot, index) => {
+    slot.replaceChildren();
+    const anime = picks[index];
+    if (!anime?.coverImage) return;
+    const img = document.createElement("img");
+    img.src = anime.coverImage;
+    img.alt = "";
+    img.loading = "eager";
+    img.onload = () => img.classList.add("is-loaded");
+    slot.append(img);
+  });
 }
 
 async function ensureBannerImage(anime, signal) {
@@ -1025,7 +1084,7 @@ function renderEpisodes(episodes, container, anime, inPlayer) {
     button.append(episodeNumber, title, play);
     button.addEventListener("click", () => {
       if (inPlayer) {
-        startPlayback(anime, number, state.lastFocusedElement);
+        switchEpisode(number);
       } else {
         const returnFocus = state.lastFocusedElement;
         closeModal(elements.detailModal);
@@ -1040,8 +1099,8 @@ function renderEpisodes(episodes, container, anime, inPlayer) {
 function renderWatchSidebar(anime) {
   elements.playerCrumbFormat.textContent = anime.format || "TV";
   elements.playerCrumbTitle.textContent = anime.title;
-  elements.playerCrumbEp.textContent = `Ep ${state.activeEpisode}`;
-  elements.watchEpisodeLabel.textContent = `Episode ${state.activeEpisode}`;
+  elements.playerCrumbEp.textContent = `Ep ${state.activeEpisode} · ${state.activeType.toUpperCase()}`;
+  elements.watchEpisodeLabel.textContent = `Episode ${state.activeEpisode} · ${state.activeType.toUpperCase()}`;
   elements.playerTitle.textContent = anime.title;
 
   if (anime.coverImage) {
@@ -1136,13 +1195,27 @@ function renderPlayerEpisodes() {
       tile.textContent = String(number);
       tile.title = episode.title || `Episode ${number}`;
       tile.setAttribute("aria-label", `Episode ${number}${episode.title ? `: ${episode.title}` : ""}`);
-      tile.addEventListener("click", () => startPlayback(anime, number, state.lastFocusedElement));
+      tile.addEventListener("click", () => switchEpisode(number));
       fragment.append(tile);
     });
     container.append(fragment);
   } else {
     renderEpisodes(visibleEpisodes, container, anime, true);
   }
+}
+
+async function switchEpisode(episodeNumber) {
+  if (!state.activeAnime) return;
+  state.activeEpisode = episodeNumber;
+  const epIndex = state.episodes.findIndex((ep) => Number(ep.num) === episodeNumber);
+  if (epIndex >= 0) {
+    state.episodeRangeIndex = Math.floor(epIndex / EPISODE_CHUNK_SIZE);
+  }
+  renderPlayerEpisodes();
+  updateEpisodeNavButtons();
+  const activeItem = elements.playerEpisodeList.querySelector(".is-current");
+  activeItem?.scrollIntoView({ block: "nearest" });
+  await loadStream();
 }
 
 async function startPlayback(anime, episodeNumber = 1, returnFocus = null) {
@@ -1185,12 +1258,13 @@ async function startPlayback(anime, episodeNumber = 1, returnFocus = null) {
       state.episodes = await fetchEpisodes(anime);
       state.episodesAnimeId = anime.id;
     }
-    if (playbackRequestId !== state.playbackRequestId || elements.playerModal.hidden) return;
+    if (state.activeAnime?.id !== anime.id || elements.playerModal.hidden) return;
     const epIndex = state.episodes.findIndex((ep) => Number(ep.num) === episodeNumber);
     state.episodeRangeIndex = epIndex >= 0 ? Math.floor(epIndex / EPISODE_CHUNK_SIZE) : 0;
     elements.playerEpisodeCount.textContent = String(state.episodes.length);
     renderPlayerEpisodes();
     updateEpisodeNavButtons();
+    if (playbackRequestId !== state.playbackRequestId) return;
     await loadStream();
   } catch (error) {
     if (playbackRequestId !== state.playbackRequestId || elements.playerModal.hidden) return;
@@ -1225,11 +1299,12 @@ async function loadStream() {
   const anime = state.activeAnime;
   if (!anime) return;
   const playbackRequestId = ++state.playbackRequestId;
+  const requestedType = state.activeType;
   syncAudioPills();
-  elements.playerCrumbEp.textContent = `Ep ${state.activeEpisode}`;
-  elements.watchEpisodeLabel.textContent = `Episode ${state.activeEpisode}`;
+  elements.playerCrumbEp.textContent = `Ep ${state.activeEpisode} · ${requestedType.toUpperCase()}`;
+  elements.watchEpisodeLabel.textContent = `Episode ${state.activeEpisode} · ${requestedType.toUpperCase()}`;
   elements.playerLoading.hidden = false;
-  elements.playerLoading.querySelector("p").textContent = "Finding the best stream…";
+  elements.playerLoading.querySelector("p").textContent = `Finding ${requestedType.toUpperCase()} stream…`;
   elements.playerError.hidden = true;
   resetCustomPlayerUi();
   elements.videoPlayer.hidden = true;
@@ -1247,7 +1322,7 @@ async function loadStream() {
 
   const params = new URLSearchParams({
     ep: String(state.activeEpisode),
-    type: state.activeType,
+    type: requestedType,
     source: state.activeSource
   });
   if (anime.anilistId) params.set("anilistId", String(anime.anilistId));
@@ -1256,9 +1331,13 @@ async function loadStream() {
     const response = await apiGet(`/api/servers?${params}`);
     if (playbackRequestId !== state.playbackRequestId || elements.playerModal.hidden) return;
     const servers = Array.isArray(response.servers) ? response.servers : [];
-    if (!servers.length) throw new Error("No stream servers are available for this episode.");
-    populateServerSelect(servers);
-    await loadServer(servers[0].name, playbackRequestId);
+    if (!servers.length) {
+      throw new Error(requestedType === "dub"
+        ? `Dub isn't available for Episode ${state.activeEpisode} yet. Switch to SUB to watch.`
+        : "No stream servers are available for this episode.");
+    }
+    const initialServer = populateServerSelect(servers);
+    await loadServer(initialServer, playbackRequestId);
   } catch (error) {
     if (playbackRequestId !== state.playbackRequestId || elements.playerModal.hidden) return;
     console.error("Could not find a stream for this episode.", error);
@@ -1268,22 +1347,29 @@ async function loadStream() {
 
 function populateServerSelect(servers) {
   state.servers = servers;
-  state.activeServerIndex = 0;
+  const preferredIdx = state.preferredServer
+    ? servers.findIndex((server) => server.name === state.preferredServer)
+    : -1;
+  state.activeServerIndex = preferredIdx >= 0 ? preferredIdx : 0;
   elements.serverPills.replaceChildren();
   servers.forEach((server, index) => {
+    const active = index === state.activeServerIndex;
     const pill = document.createElement("button");
     pill.type = "button";
-    pill.className = `pill-choice${index === 0 ? " is-active" : ""}`;
+    pill.className = `pill-choice${active ? " is-active" : ""}`;
     pill.dataset.server = server.name;
     pill.textContent = server.name;
-    pill.setAttribute("aria-pressed", String(index === 0));
+    pill.setAttribute("aria-pressed", String(active));
     pill.addEventListener("click", () => {
       state.activeServerIndex = index;
+      state.preferredServer = server.name;
+      persistPreferredServer(server.name);
       syncServerPills(server.name);
       loadServer(server.name);
     });
     elements.serverPills.append(pill);
   });
+  return servers[state.activeServerIndex].name;
 }
 
 async function loadServer(serverName, playbackRequestId = ++state.playbackRequestId) {
@@ -1313,7 +1399,7 @@ async function loadServer(serverName, playbackRequestId = ++state.playbackReques
     const server = encodeURIComponent(serverName);
     const result = await apiGet(`/api/watch/${source}/${identifier}/${state.activeEpisode}/${type}?server=${server}`);
     if (playbackRequestId !== state.playbackRequestId || elements.playerModal.hidden) return;
-    const streamUrl = safeHttpsUrl(result.hlsProxyUrl) || safeHttpsUrl(result.m3u8);
+    const streamUrl = safeStreamUrl(result.hlsProxyUrl) || safeStreamUrl(result.m3u8);
     if (streamUrl) {
       playHls(streamUrl, result.embedUrl, playbackRequestId, result.subtitles);
     } else if (result.embedUrl) {
@@ -1332,7 +1418,7 @@ async function loadServer(serverName, playbackRequestId = ++state.playbackReques
 }
 
 function playHls(url, fallbackUrl, playbackRequestId, subtitles) {
-  const streamUrl = safeHttpsUrl(url);
+  const streamUrl = safeStreamUrl(url);
   if (!streamUrl) {
     if (!playEmbed(fallbackUrl)) {
       showPlayerError("This server did not return a valid stream or an episode player. Try another server.");
@@ -1355,10 +1441,18 @@ function playHls(url, fallbackUrl, playbackRequestId, subtitles) {
         populateQualitySelect(hls);
       }
     };
+    const syncHlsAudioTrack = () => {
+      if (state.activeType === "dub" && Array.isArray(hls.audioTracks) && hls.audioTracks.length > 1) {
+        const engIdx = hls.audioTracks.findIndex((track) => /eng|english/i.test(`${track.name || ""} ${track.lang || ""}`));
+        if (engIdx >= 0 && hls.audioTrack !== engIdx) hls.audioTrack = engIdx;
+      }
+    };
     hls.on(window.Hls.Events.LEVELS_UPDATED, updateQualityOptions);
+    hls.on(window.Hls.Events.AUDIO_TRACKS_UPDATED, syncHlsAudioTrack);
     hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
       if (playbackRequestId !== state.playbackRequestId || elements.playerModal.hidden) return;
       updateQualityOptions();
+      syncHlsAudioTrack();
       elements.videoPlayer.play().catch(() => showToast("Press play when you're ready."));
     });
     hls.on(window.Hls.Events.ERROR, (_event, data) => {
@@ -1583,7 +1677,7 @@ function stepEpisode(delta) {
   if (!state.activeAnime || !state.episodes.length) return;
   const index = state.episodes.findIndex((ep) => Number(ep.num) === state.activeEpisode);
   const next = state.episodes[index + delta];
-  if (next) startPlayback(state.activeAnime, Number(next.num), state.lastFocusedElement);
+  if (next) switchEpisode(Number(next.num));
 }
 
 function formatPlayerTime(seconds) {
@@ -1718,6 +1812,17 @@ function seekFromPointer(clientX) {
 function bindEvents() {
   elements.brandHome.addEventListener("click", goHome);
   elements.footerHome.addEventListener("click", goHome);
+  elements.landingEnter.addEventListener("click", () => {
+    document.getElementById("discover")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  elements.landingScrollCue.addEventListener("click", (event) => {
+    event.preventDefault();
+    document.getElementById("discover")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  elements.landingWatch.addEventListener("click", () => {
+    if (state.featured) startPlayback(state.featured);
+    else showToast("The featured story is still loading.");
+  });
   elements.heroWatch.addEventListener("click", () => {
     if (state.featured) startPlayback(state.featured);
     else showToast("The featured story is still loading.");
@@ -1843,6 +1948,7 @@ function bindEvents() {
     btn.addEventListener("click", () => {
       if (state.activeType === btn.dataset.audio) return;
       state.activeType = btn.dataset.audio;
+      persistAudioType(state.activeType);
       loadStream().catch((error) => showPlayerError(error.message));
     });
   });
@@ -2043,6 +2149,7 @@ function bindEvents() {
       elements.sectionTitle.innerHTML = 'Your watchlist<span class="heading-dot">.</span>';
       elements.seasonLabel.textContent = `${state.savedAnimeById.size} SAVED`;
       updateListCount();
+      document.getElementById("seasonal")?.scrollIntoView({ behavior: "smooth", block: "start" });
     };
     if (!state.catalog.length) {
       loadHome().then(showSavedCatalog);
