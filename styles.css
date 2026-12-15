@@ -2377,6 +2377,90 @@ main.is-view-leaving {
   font-weight: 500;
 }
 
+/* ── Developer Welcome & Guidelines Notice Modal ────────────────── */
+
+.modal-backdrop--notice {
+  z-index: 40;
+  background: rgba(4, 4, 8, 0.88);
+}
+
+.notice-dialog {
+  position: relative;
+  width: min(580px, calc(100vw - 32px));
+  max-height: min(88vh, 720px);
+  max-height: min(88dvh, 720px);
+  overflow-y: auto;
+  padding: 28px 30px;
+  border-radius: 20px;
+  animation: dialog-in 0.28s var(--ease-out) both;
+}
+
+.notice-title {
+  margin: 12px 0 10px;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 3.2vw, 30px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.notice-intro {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.notice-intro strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.notice-guidelines {
+  margin-top: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.notice-guidelines h3 {
+  margin: 0 0 10px;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.notice-guidelines ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.notice-guidelines strong {
+  color: var(--ink);
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.notice-actions .button {
+  min-height: 42px;
+  padding-inline: 20px;
+  font-size: 13px;
+}
+
 /* ── 3-Column Watch Workspace (Player Modal) ─────────────────────── */
 
 .modal-backdrop--player {
@@ -3909,6 +3993,20 @@ main.is-view-leaving {
 
   .detail-poster {
     display: none;
+  }
+
+  .notice-dialog {
+    padding: 22px 18px;
+    border-radius: 16px;
+  }
+
+  .notice-actions {
+    flex-direction: column-reverse;
+  }
+
+  .notice-actions .button {
+    width: 100%;
+    justify-content: center;
   }
 
   .modal-backdrop--player {

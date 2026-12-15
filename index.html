@@ -10,9 +10,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=19">
+    <link rel="stylesheet" href="styles.css?v=20">
     <script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
-    <script type="module" src="app.js?v=19"></script>
+    <script type="module" src="app.js?v=20"></script>
   </head>
   <body>
     <div class="welcome-splash" id="welcome-splash" role="status" aria-label="Welcome to Yugen">
@@ -524,6 +524,42 @@
             </div>
             <div class="player-episode-list player-episode-list--grid" id="player-episode-list"></div>
           </aside>
+        </div>
+      </section>
+    </div>
+
+    <div class="modal-backdrop modal-backdrop--notice" id="notice-modal" data-static="true" hidden>
+      <section class="notice-dialog glass-panel" role="dialog" aria-modal="true" aria-labelledby="notice-title">
+        <div id="notice-main">
+          <div class="eyebrow"><span class="live-dot"></span><span>DEVELOPED BY MANNSUITX</span></div>
+          <h2 class="notice-title" id="notice-title">Welcome to yugen<span class="brand-period">.</span></h2>
+          <p class="notice-intro">
+            Thank you for visiting <strong>yugen.</strong> — an anime discovery and streaming web application thoughtfully crafted and developed by <strong>mannsuitx</strong>. Whether you are catching up on the latest seasonal releases, curating your personal watchlist, or exploring new shows, we appreciate you stopping by and hope you enjoy a clean, quiet viewing experience.
+          </p>
+          <div class="notice-guidelines">
+            <h3>Guidelines for using this web app</h3>
+            <ul>
+              <li><strong>Personal Viewing:</strong> Use this platform solely for personal discovery, browsing, and streaming anime titles.</li>
+              <li><strong>External Media Sources:</strong> Catalog details, subtitles, and streams are fetched live from third-party public providers; no media files are hosted on this server.</li>
+              <li><strong>Player &amp; Controls:</strong> Switch between SUB/DUB audio options or alternate servers in the watch view if a source fails or buffers, and manage your saved shows locally via Watchlist.</li>
+              <li><strong>Fair &amp; Respectful Access:</strong> Please avoid automated scraping or excessive requests so playback stays reliable and fast for everyone.</li>
+            </ul>
+          </div>
+          <div class="notice-actions">
+            <button class="button button--glass" id="notice-decline" type="button">Decline</button>
+            <button class="button button--primary" id="notice-accept" type="button">Accept &amp; Continue</button>
+          </div>
+        </div>
+
+        <div class="notice-declined" id="notice-declined" hidden>
+          <div class="eyebrow"><span class="live-dot"></span><span>ACCESS PAUSED</span></div>
+          <h2 class="notice-title">Guidelines Declined</h2>
+          <p class="notice-intro">
+            You chose to decline the usage guidelines for this web app developed by <strong>mannsuitx</strong>. Thanks for visiting — if you would like to continue browsing and watching anime on <strong>yugen.</strong>, you can review and accept the guidelines below anytime.
+          </p>
+          <div class="notice-actions">
+            <button class="button button--primary" id="notice-review" type="button">Review Guidelines</button>
+          </div>
         </div>
       </section>
     </div>

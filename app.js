@@ -143,6 +143,12 @@ const elements = {
   prevEpisode: document.querySelector("#prev-episode"),
   nextEpisode: document.querySelector("#next-episode"),
   theaterButton: document.querySelector("#theater-button"),
+  noticeModal: document.querySelector("#notice-modal"),
+  noticeMain: document.querySelector("#notice-main"),
+  noticeDeclined: document.querySelector("#notice-declined"),
+  noticeAccept: document.querySelector("#notice-accept"),
+  noticeDecline: document.querySelector("#notice-decline"),
+  noticeReview: document.querySelector("#notice-review"),
   toastRegion: document.querySelector("#toast-region"),
   listButton: document.querySelector(".nav-list-button"),
   listCount: document.querySelector(".list-count")
@@ -2498,7 +2504,7 @@ function bindEvents() {
     }
     if (event.key === "Escape") {
       if (!elements.searchDropdown.hidden) closeSearchDropdown();
-      const activeModal = [...document.querySelectorAll(".modal-backdrop")].find((modal) => !modal.hidden);
+      const activeModal = [...document.querySelectorAll(".modal-backdrop")].find((modal) => !modal.hidden && modal.dataset.static !== "true");
       if (activeModal) closeModal(activeModal);
     }
     if (!elements.playerModal.hidden && !elements.videoPlayer.hidden && !inFormControl) {
@@ -2525,8 +2531,21 @@ function bindEvents() {
   });
   document.querySelectorAll(".modal-backdrop").forEach((modal) => {
     modal.addEventListener("click", (event) => {
-      if (event.target === modal) closeModal(modal);
+      if (event.target === modal && modal.dataset.static !== "true") closeModal(modal);
     });
+  });
+  elements.noticeAccept?.addEventListener("click", () => {
+    closeModal(elements.noticeModal);
+  });
+  elements.noticeDecline?.addEventListener("click", () => {
+    if (elements.noticeMain) elements.noticeMain.hidden = true;
+    if (elements.noticeDeclined) elements.noticeDeclined.hidden = false;
+    elements.noticeReview?.focus();
+  });
+  elements.noticeReview?.addEventListener("click", () => {
+    if (elements.noticeDeclined) elements.noticeDeclined.hidden = true;
+    if (elements.noticeMain) elements.noticeMain.hidden = false;
+    elements.noticeAccept?.focus();
   });
   elements.listButton.addEventListener("click", switchToWatchlist);
   elements.retryButton.addEventListener("click", () => {
@@ -2725,6 +2744,14 @@ function renderSplashProgress(value, stage = "loading", elapsedMs = 0) {
   }
 }
 
+function openVisitNotice() {
+  if (!elements.noticeModal || !elements.noticeModal.hidden) return;
+  if (elements.noticeMain) elements.noticeMain.hidden = false;
+  if (elements.noticeDeclined) elements.noticeDeclined.hidden = true;
+  showModal(elements.noticeModal);
+  elements.noticeAccept?.focus();
+}
+
 function dismissWelcomeSplash() {
   if (splashFrameId) {
     window.cancelAnimationFrame(splashFrameId);
@@ -2743,6 +2770,7 @@ function dismissWelcomeSplash() {
   window.clearTimeout(splashCleanupTimer);
   splashCleanupTimer = window.setTimeout(() => {
     splash.hidden = true;
+    openVisitNotice();
   }, 640);
   window.setTimeout(() => {
     document.body.classList.remove("is-initial-reveal", "is-entered");
@@ -2753,6 +2781,7 @@ function runInitialLoadWithSplash() {
   if (!elements.welcomeSplash) {
     document.body.classList.add("is-entered");
     loadHome();
+    openVisitNotice();
     return;
   }
 
