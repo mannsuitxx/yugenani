@@ -18,6 +18,9 @@ const elements = {
   brandHome: document.querySelector("#brand-home"),
   footerHome: document.querySelector("#footer-home"),
   welcomeSplash: document.querySelector("#welcome-splash"),
+  welcomeStatus: document.querySelector("#welcome-status"),
+  welcomePercent: document.querySelector("#welcome-percent"),
+  welcomeBarFill: document.querySelector("#welcome-bar-fill"),
   welcomeSkip: document.querySelector("#welcome-skip"),
   headerSearchWrap: document.querySelector("#header-search-wrap"),
   heroArt: document.querySelector("#hero-art"),
@@ -2202,30 +2205,112 @@ function bindEvents() {
   });
 }
 
+let splashFrameId = 0;
+let splashHoldTimer = 0;
+
+function renderSplashProgress(value) {
+  const clamped = Math.max(0, Math.min(100, value));
+  const rounded = Math.round(clamped);
+  if (elements.welcomeBarFill) {
+    elements.welcomeBarFill.style.width = `${clamped.toFixed(2)}%`;
+  }
+  if (elements.welcomePercent) {
+    const label = `${rounded}%`;
+    if (elements.welcomePercent.textContent !== label) {
+      elements.welcomePercent.textContent = label;
+    }
+  }
+  if (elements.welcomeStatus) {
+    let status = "Preparing catalog";
+    if (rounded >= 100) status = "Ready";
+    else if (rounded >= 85) status = "Almost ready";
+    else if (rounded >= 42) status = "Syncing spotlight";
+    if (elements.welcomeStatus.textContent !== status) {
+      elements.welcomeStatus.textContent = status;
+    }
+  }
+}
+
 function dismissWelcomeSplash() {
+  if (splashFrameId) {
+    window.cancelAnimationFrame(splashFrameId);
+    splashFrameId = 0;
+  }
+  if (splashHoldTimer) {
+    window.clearTimeout(splashHoldTimer);
+    splashHoldTimer = 0;
+  }
   const splash = elements.welcomeSplash;
+  document.body.classList.remove("is-entering");
   if (!splash || splash.hidden || splash.classList.contains("is-leaving")) return;
+  renderSplashProgress(100);
   document.body.classList.add("is-entered");
   splash.classList.add("is-leaving");
   window.setTimeout(() => {
     splash.hidden = true;
-  }, 460);
+  }, 700);
 }
 
 function runInitialLoadWithSplash() {
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-  if (reducedMotion) {
+  if (reducedMotion || !elements.welcomeSplash) {
     if (elements.welcomeSplash) elements.welcomeSplash.hidden = true;
     document.body.classList.add("is-entered");
     loadHome();
     return;
   }
-  const minDelay = new Promise((resolve) => window.setTimeout(resolve, 1050));
-  const maxDelay = new Promise((resolve) => window.setTimeout(resolve, 2300));
-  Promise.race([
-    Promise.all([loadHome(), minDelay]),
-    maxDelay
-  ]).finally(dismissWelcomeSplash);
+
+  document.body.classList.add("is-entering");
+  renderSplashProgress(0);
+
+  let dataSettled = false;
+  let finishingStart = 0;
+  let finishFrom = 0;
+  let currentProgress = 0;
+  const startTime = performance.now();
+  const minClimbDuration = 1750;
+  const maxWaitDuration = 3400;
+  const finishDuration = 460;
+
+  loadHome().finally(() => {
+    dataSettled = true;
+  });
+
+  const tick = (now) => {
+    if (!elements.welcomeSplash || elements.welcomeSplash.classList.contains("is-leaving")) {
+      splashFrameId = 0;
+      return;
+    }
+    const elapsed = now - startTime;
+    const readyToFinish = (dataSettled && elapsed >= minClimbDuration) || elapsed >= maxWaitDuration;
+
+    if (!finishingStart && readyToFinish) {
+      finishingStart = now;
+      finishFrom = currentProgress;
+    }
+
+    if (finishingStart) {
+      const t = Math.min(1, (now - finishingStart) / finishDuration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      currentProgress = finishFrom + (100 - finishFrom) * eased;
+      renderSplashProgress(currentProgress);
+      if (t >= 1) {
+        splashFrameId = 0;
+        splashHoldTimer = window.setTimeout(dismissWelcomeSplash, 240);
+        return;
+      }
+    } else {
+      const t = Math.min(1, elapsed / minClimbDuration);
+      const eased = 1 - Math.pow(1 - t, 2.2);
+      const target = Math.min(92, eased * 88 + (t >= 1 ? ((elapsed - minClimbDuration) / 1650) * 4 : 0));
+      currentProgress = Math.max(currentProgress, target);
+      renderSplashProgress(currentProgress);
+    }
+
+    splashFrameId = window.requestAnimationFrame(tick);
+  };
+
+  splashFrameId = window.requestAnimationFrame(tick);
 }
 
 bindEvents();
