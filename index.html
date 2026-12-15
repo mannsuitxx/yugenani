@@ -10,11 +10,24 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=10">
+    <link rel="stylesheet" href="styles.css?v=12">
     <script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
-    <script type="module" src="app.js?v=10"></script>
+    <script type="module" src="app.js?v=12"></script>
   </head>
   <body>
+    <div class="welcome-splash" id="welcome-splash" role="status" aria-label="Welcome to Yugen">
+      <div class="welcome-glow" aria-hidden="true"></div>
+      <div class="welcome-inner">
+        <div class="welcome-logo">
+          <span class="brand-mark welcome-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span class="welcome-wordmark">yugen<span class="brand-period">.</span></span>
+        </div>
+        <p class="welcome-tagline">A quieter way to watch anime</p>
+        <div class="welcome-bar" aria-hidden="true"><span></span></div>
+      </div>
+      <button class="welcome-skip" id="welcome-skip" type="button">Skip</button>
+    </div>
+
     <header class="topbar">
       <a class="brand" href="#" id="brand-home" aria-label="Yugen home">
         <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
@@ -61,68 +74,6 @@
     </header>
 
     <main>
-      <section class="landing-welcome" id="landing-welcome" aria-labelledby="landing-title">
-        <div class="landing-backdrop" aria-hidden="true">
-          <span class="landing-orb landing-orb--violet"></span>
-          <span class="landing-orb landing-orb--mint"></span>
-          <span class="landing-grid"></span>
-        </div>
-
-        <div class="landing-shell page-shell">
-          <div class="landing-copy">
-            <div class="landing-badge">
-              <span class="live-dot" aria-hidden="true"></span>
-              <span>WELCOME TO YUGEN</span>
-            </div>
-            <h1 id="landing-title">
-              <span class="landing-line"><span>Every season.</span></span>
-              <span class="landing-line landing-line--accent"><span>Zero clutter.</span></span>
-            </h1>
-            <p class="landing-subtitle">
-              Stream seasonal anime in HD with sub &amp; dub persistence, grouped multi-season series, and a cinema player crafted for quiet binge-watching.
-            </p>
-            <div class="landing-features">
-              <span class="landing-feature-pill">
-                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
-                <span>Season 1–4 Grouping</span>
-              </span>
-              <span class="landing-feature-pill">
-                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-                <span>Custom HD Player</span>
-              </span>
-              <span class="landing-feature-pill">
-                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"></rect><path d="M7 15h4M15 15h2M7 11h2M13 11h4"></path></svg>
-                <span>Crisp Sub &amp; Dub</span>
-              </span>
-            </div>
-            <div class="landing-actions">
-              <button class="button button--primary landing-cta" id="landing-enter" type="button">
-                <span>Explore Catalog</span>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
-              </button>
-              <button class="button button--glass" id="landing-watch" type="button">
-                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"></path></svg>
-                <span>Watch #1 Spotlight</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="landing-showcase" aria-hidden="true">
-            <div class="landing-mosaic" id="landing-mosaic">
-              <div class="mosaic-card mosaic-card--1"></div>
-              <div class="mosaic-card mosaic-card--2"></div>
-              <div class="mosaic-card mosaic-card--3"></div>
-              <div class="mosaic-card mosaic-card--4"></div>
-            </div>
-          </div>
-        </div>
-
-        <a class="landing-scroll-cue" href="#discover" id="landing-scroll-cue">
-          <span>Scroll to discover</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
-        </a>
-      </section>
-
       <section class="hero-shell page-shell" id="discover" aria-labelledby="hero-title">
         <div class="hero" id="hero">
           <img class="hero-art" id="hero-art" alt="" aria-hidden="true">

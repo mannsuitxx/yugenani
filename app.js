@@ -17,10 +17,8 @@ const PLAYBACK_RATES = [0.5, 1, 1.25, 1.5, 2];
 const elements = {
   brandHome: document.querySelector("#brand-home"),
   footerHome: document.querySelector("#footer-home"),
-  landingMosaic: document.querySelector("#landing-mosaic"),
-  landingEnter: document.querySelector("#landing-enter"),
-  landingWatch: document.querySelector("#landing-watch"),
-  landingScrollCue: document.querySelector("#landing-scroll-cue"),
+  welcomeSplash: document.querySelector("#welcome-splash"),
+  welcomeSkip: document.querySelector("#welcome-skip"),
   headerSearchWrap: document.querySelector("#header-search-wrap"),
   heroArt: document.querySelector("#hero-art"),
   heroTitle: document.querySelector("#hero-title"),
@@ -280,7 +278,6 @@ async function loadHome() {
     state.visibleCount = 12;
     renderFeatured();
     renderSpotlightSwitcher();
-    renderLandingMosaic();
     renderShelves();
     applyFilters();
   } catch (error) {
@@ -291,29 +288,11 @@ async function loadHome() {
     renderShelves();
     renderCatalog();
     elements.searchEmpty.hidden = true;
-    showStatus("The anime feed is taking a moment to respond.", true);
+    const message = error.message === "API proxy is not configured."
+      ? "API proxy is not configured. Add ANIMEFEED_API_BASE in your environment variables."
+      : "The anime feed is taking a moment to respond.";
+    showStatus(message, true);
   }
-}
-
-function renderLandingMosaic() {
-  const slots = elements.landingMosaic?.querySelectorAll(".mosaic-card");
-  if (!slots?.length) return;
-  const picks = uniqueAnime([
-    ...state.spotlights,
-    ...[...state.catalog].sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
-  ]).filter((item) => item.coverImage).slice(0, slots.length);
-
-  slots.forEach((slot, index) => {
-    slot.replaceChildren();
-    const anime = picks[index];
-    if (!anime?.coverImage) return;
-    const img = document.createElement("img");
-    img.src = anime.coverImage;
-    img.alt = "";
-    img.loading = "eager";
-    img.onload = () => img.classList.add("is-loaded");
-    slot.append(img);
-  });
 }
 
 async function ensureBannerImage(anime, signal) {
@@ -1812,16 +1791,9 @@ function seekFromPointer(clientX) {
 function bindEvents() {
   elements.brandHome.addEventListener("click", goHome);
   elements.footerHome.addEventListener("click", goHome);
-  elements.landingEnter.addEventListener("click", () => {
-    document.getElementById("discover")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  });
-  elements.landingScrollCue.addEventListener("click", (event) => {
-    event.preventDefault();
-    document.getElementById("discover")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  });
-  elements.landingWatch.addEventListener("click", () => {
-    if (state.featured) startPlayback(state.featured);
-    else showToast("The featured story is still loading.");
+  elements.welcomeSkip?.addEventListener("click", dismissWelcomeSplash);
+  elements.welcomeSplash?.addEventListener("click", (event) => {
+    if (event.target === elements.welcomeSplash) dismissWelcomeSplash();
   });
   elements.heroWatch.addEventListener("click", () => {
     if (state.featured) startPlayback(state.featured);
@@ -2230,6 +2202,32 @@ function bindEvents() {
   });
 }
 
+function dismissWelcomeSplash() {
+  const splash = elements.welcomeSplash;
+  if (!splash || splash.hidden || splash.classList.contains("is-leaving")) return;
+  document.body.classList.add("is-entered");
+  splash.classList.add("is-leaving");
+  window.setTimeout(() => {
+    splash.hidden = true;
+  }, 460);
+}
+
+function runInitialLoadWithSplash() {
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  if (reducedMotion) {
+    if (elements.welcomeSplash) elements.welcomeSplash.hidden = true;
+    document.body.classList.add("is-entered");
+    loadHome();
+    return;
+  }
+  const minDelay = new Promise((resolve) => window.setTimeout(resolve, 1050));
+  const maxDelay = new Promise((resolve) => window.setTimeout(resolve, 2300));
+  Promise.race([
+    Promise.all([loadHome(), minDelay]),
+    maxDelay
+  ]).finally(dismissWelcomeSplash);
+}
+
 bindEvents();
 updateListCount();
-loadHome();
+runInitialLoadWithSplash();

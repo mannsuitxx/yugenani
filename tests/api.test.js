@@ -3,6 +3,7 @@ import test from "node:test";
 import { apiGet, extractSeriesKey, filterAnime, groupCatalogBySeries, groupSeriesSeasons, normalizeAnime, safeEpisodeEmbedUrl, safeStreamUrl, uniqueAnime } from "../api.js";
 import { groupQualityLevels, normalizeSubtitleTracks } from "../playback.js";
 import { isAllowedApiPath, proxyApiRequest, resolvePublicAsset, rewritePlaylistText } from "../proxy.js";
+import { parseVercelProxyRequest } from "../api/handler.js";
 import { readFile } from "node:fs/promises";
 
 test("normalizes AnimeFeed search results for the UI", () => {
@@ -240,4 +241,13 @@ test("proxy enforces endpoint allowlist, blocks secret files, and hides upstream
   clientFiles.forEach((content) => {
     assert.equal(content.includes("animefeed-api.vercel.app"), false, "Upstream API URL must not appear in client files");
   });
+
+  assert.deepEqual(
+    parseVercelProxyRequest({ url: "/api/handler?__route=search&q=Frieren", headers: { host: "example.vercel.app" } }),
+    { pathname: "/api/search", search: "?q=Frieren" }
+  );
+  assert.deepEqual(
+    parseVercelProxyRequest({ url: "/api/handler?__route=watch/anikoto/154587/1/dub&server=HD-2", headers: { host: "example.vercel.app" } }),
+    { pathname: "/api/watch/anikoto/154587/1/dub", search: "?server=HD-2" }
+  );
 });

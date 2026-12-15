@@ -1,0 +1,7 @@
+.idea/
+tests/
+.env
+.env.*
+.env.example
+README.md
+server.js

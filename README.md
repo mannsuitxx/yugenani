@@ -1,6 +1,6 @@
 # Yugen
 
-A responsive anime discovery and streaming interface backed by a lightweight server-side API proxy so upstream endpoints stay in `.env` and never appear in client code.
+A responsive anime discovery and streaming interface backed by a server-side API proxy so upstream endpoints stay in `.env` / hosting environment variables and never appear in client code.
 
 ## Setup & Run Locally
 
@@ -18,11 +18,15 @@ npm start
 
 3. Open `http://localhost:4173`.
 
-> Note: Running with a plain static file server (such as `python -m http.server`) will not load `.env` or proxy `/api/*` requests. Use `npm start` locally or deploy with the included `api/[...path].js` serverless proxy (with `ANIMEFEED_API_BASE` configured in your hosting environment variables).
+## Deploying to Vercel
+
+1. In your Vercel project go to **Settings → Environment Variables**.
+2. Add `ANIMEFEED_API_BASE` with your upstream API URL (because `.env` is gitignored and not pushed to GitHub).
+3. Redeploy the project. [vercel.json](vercel.json) routes `/api/*` requests to [api/handler.js](api/handler.js).
 
 ## Tests
 
-Run the unit, proxy-security, and UI integrity tests with:
+Run the unit, proxy-security, Vercel rewrite, and UI integrity tests with:
 
 ```powershell
 npm test
