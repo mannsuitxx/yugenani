@@ -657,8 +657,7 @@ a {
   transform: scale(1.014);
 }
 
-.welcome-splash.is-leaving .welcome-glow,
-.welcome-splash.is-leaving .welcome-petal {
+.welcome-splash.is-leaving .welcome-glow {
   animation-play-state: paused;
 }
 
@@ -667,64 +666,9 @@ a {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(circle 420px at 50% 44%, rgba(139, 92, 246, 0.24), transparent 70%),
-    radial-gradient(circle 340px at 42% 38%, rgba(244, 114, 182, 0.11), transparent 72%),
-    radial-gradient(circle 340px at 58% 60%, rgba(45, 212, 191, 0.09), transparent 72%);
+    radial-gradient(circle 420px at 50% 42%, rgba(251, 191, 36, 0.11), transparent 68%),
+    radial-gradient(circle 420px at 50% 48%, rgba(139, 92, 246, 0.2), transparent 72%);
   animation: splash-pulse 2.2s ease-in-out infinite alternate;
-}
-
-.welcome-petals {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.welcome-petal {
-  position: absolute;
-  top: -24px;
-  width: 11px;
-  height: 8px;
-  border-radius: 100% 0 100% 24%;
-  background: linear-gradient(135deg, rgba(244, 114, 182, 0.72), rgba(167, 139, 250, 0.38));
-  box-shadow: 0 0 10px rgba(244, 114, 182, 0.28);
-  opacity: 0;
-  animation: sakura-fall 7s linear infinite;
-}
-
-.welcome-petal:nth-child(1) { left: 16%; animation-delay: 0s; animation-duration: 6.4s; }
-.welcome-petal:nth-child(2) { left: 32%; width: 9px; height: 7px; animation-delay: 1.4s; animation-duration: 7.4s; }
-.welcome-petal:nth-child(3) { left: 48%; animation-delay: 0.6s; animation-duration: 6.8s; }
-.welcome-petal:nth-child(4) { left: 64%; width: 12px; height: 9px; animation-delay: 2.1s; animation-duration: 7.8s; }
-.welcome-petal:nth-child(5) { left: 79%; width: 8px; height: 6px; animation-delay: 0.9s; animation-duration: 6.2s; }
-.welcome-petal:nth-child(6) { left: 88%; animation-delay: 2.8s; animation-duration: 7.2s; }
-
-.welcome-frame {
-  position: absolute;
-  inset: clamp(18px, 4vw, 38px);
-  pointer-events: none;
-}
-
-.welcome-corner {
-  position: absolute;
-  width: 24px;
-  height: 24px;
-  border-color: rgba(167, 139, 250, 0.34);
-  border-style: solid;
-}
-
-.welcome-corner--tl {
-  top: 0;
-  left: 0;
-  border-width: 2px 0 0 2px;
-  border-top-left-radius: 4px;
-}
-
-.welcome-corner--br {
-  right: 0;
-  bottom: 0;
-  border-width: 0 2px 2px 0;
-  border-bottom-right-radius: 4px;
 }
 
 .welcome-inner {
@@ -733,111 +677,65 @@ a {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 12px;
+  gap: 10px;
 }
 
-.welcome-emblem-wrap {
-  position: relative;
+.welcome-mascot-stage {
   display: grid;
-  width: 126px;
-  height: 126px;
-  margin-bottom: 2px;
+  width: 172px;
+  height: 168px;
   place-items: center;
-  animation: splash-enter 0.65s var(--ease-out) both;
 }
 
-.welcome-emblem {
-  position: absolute;
-  inset: 0;
+.welcome-mascot {
   width: 100%;
   height: 100%;
   overflow: visible;
 }
 
-.welcome-ring-outer,
-.welcome-ring-geo {
-  transform-origin: 68px 68px;
+.mascot-shadow {
+  fill: rgba(0, 0, 0, 0.45);
+  transform-origin: 88px 156px;
 }
 
-.welcome-ring-ticks {
-  fill: none;
-  stroke: rgba(167, 139, 250, 0.28);
-  stroke-width: 1.5;
-  stroke-dasharray: 2 7;
+#mascot-body,
+#mascot-head,
+#mascot-tail,
+#mascot-orb,
+#mascot-ear-l,
+#mascot-ear-r,
+#mascot-eyes {
+  will-change: transform;
 }
 
-.welcome-ring-track {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.08);
-  stroke-width: 2.5;
+#mascot-body {
+  transform-origin: 88px 149px;
 }
 
-.welcome-seal-diamond {
-  fill: none;
-  stroke: rgba(244, 114, 182, 0.16);
-  stroke-width: 1;
+#mascot-head {
+  transform-origin: 88px 104px;
 }
 
-.welcome-ring-arc {
-  fill: none;
-  stroke: url(#yugen-seal-grad);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-dasharray: 339.29;
-  stroke-dashoffset: 339.29;
-  transform: rotate(-90deg);
-  transform-origin: 68px 68px;
-  filter: drop-shadow(0 0 8px rgba(139, 92, 246, 0.55));
+#mascot-tail {
+  transform-origin: 110px 128px;
 }
 
-.welcome-kanji {
-  color: rgba(244, 114, 182, 0.88);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  animation: splash-enter 0.65s var(--ease-out) 0.08s both;
+#mascot-ear-l {
+  transform-origin: 60px 65px;
+}
+
+#mascot-ear-r {
+  transform-origin: 116px 65px;
+}
+
+#mascot-eyes {
+  transform-origin: 88px 85px;
 }
 
 .welcome-logo {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  animation: splash-enter 0.65s var(--ease-out) 0.12s both;
-}
-
-.welcome-bracket {
-  color: var(--accent-bright);
-  font-family: var(--font-display);
-  font-size: clamp(24px, 4vw, 34px);
-  font-weight: 300;
-  opacity: 0.72;
-}
-
-.welcome-mark {
-  height: 30px;
-  gap: 4px;
-}
-
-.welcome-mark span {
-  width: 6px;
-  transform-origin: bottom center;
-  animation: splash-bars 1.15s var(--ease-out) both;
-}
-
-.welcome-mark span:nth-child(1) {
-  height: 17px;
-  animation-delay: 0.05s;
-}
-
-.welcome-mark span:nth-child(2) {
-  height: 30px;
-  animation-delay: 0.14s;
-}
-
-.welcome-mark span:nth-child(3) {
-  height: 22px;
-  animation-delay: 0.22s;
+  gap: 10px;
 }
 
 .welcome-wordmark {
@@ -854,7 +752,6 @@ a {
   font-weight: 500;
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  animation: splash-enter 0.7s var(--ease-out) 0.2s both;
 }
 
 .welcome-progress {
@@ -862,8 +759,7 @@ a {
   flex-direction: column;
   gap: 8px;
   width: min(260px, 72vw);
-  margin-top: 4px;
-  animation: splash-enter 0.7s var(--ease-out) 0.26s both;
+  margin-top: 6px;
 }
 
 .welcome-progress-head {
@@ -904,26 +800,9 @@ a {
   width: 0%;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent), #f472b6, var(--mint));
-  box-shadow: 0 0 14px rgba(244, 114, 182, 0.45);
+  background: linear-gradient(90deg, #fbbf24, var(--accent-bright), var(--mint));
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.4);
   will-change: width;
-}
-
-@keyframes sakura-fall {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-  12% {
-    opacity: 0.75;
-  }
-  85% {
-    opacity: 0.55;
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(-44px, 105vh, 0) rotate(260deg);
-  }
 }
 
 .welcome-skip {
@@ -1266,74 +1145,6 @@ main.is-view-leaving {
 
 .home-shelves {
   padding-top: 38px;
-}
-
-.session-feed-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 18px;
-  margin-bottom: 26px;
-  padding: 13px 16px;
-  border: 1px solid rgba(167, 139, 250, 0.22);
-  border-radius: 14px;
-  background: linear-gradient(125deg, rgba(139, 92, 246, 0.1), rgba(17, 18, 26, 0.9) 55%, rgba(45, 212, 191, 0.06));
-  backdrop-filter: blur(12px);
-}
-
-.session-feed-copy {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-}
-
-.session-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 10px;
-  border: 1px solid var(--accent-border);
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent-bright);
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-.session-summary {
-  margin: 0;
-  color: var(--ink-secondary);
-  font-size: 13px;
-}
-
-.session-mood-pills {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.mood-chip {
-  padding: 5px 11px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--ink);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: border-color 0.2s, background 0.2s, transform 0.18s var(--ease-out);
-}
-
-.mood-chip:hover,
-.mood-chip.is-active {
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent-bright);
-  transform: translateY(-1px);
 }
 
 .anime-shelf {
@@ -1822,16 +1633,6 @@ main.is-view-leaving {
   font-size: 10px;
   font-weight: 700;
   backdrop-filter: blur(8px);
-}
-
-.card-reason {
-  margin: 4px 0 0;
-  color: var(--mint);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .card-play {

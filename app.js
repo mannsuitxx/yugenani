@@ -1,5 +1,5 @@
 import { apiGet, extractBaseTitle, extractSeriesKey, filterAnime, groupCatalogBySeries, groupSeriesSeasons, normalizeAnime, safeEpisodeEmbedUrl, safeHttpsUrl, safeStreamUrl, uniqueAnime } from "./api.js";
-import { buildDailyFeed, buildPersonalizedFeed, createEmptyProfile, createSessionModel, decayProfile, getLocalDateKey, recordInterestSignal, seedProfileFromWatchlist, shuffleCatalog, summarizeSessionInterest } from "./feedModel.js";
+import { buildDailyFeed, buildPersonalizedFeed, createEmptyProfile, createSessionModel, decayProfile, getLocalDateKey, recordInterestSignal, seedProfileFromWatchlist, shuffleCatalog } from "./feedModel.js";
 import { groupQualityLevels, normalizeSubtitleTracks } from "./playback.js";
 
 const DEFAULT_FEATURED_QUERY = "Frieren";
@@ -25,9 +25,14 @@ const elements = {
   brandHome: document.querySelector("#brand-home"),
   footerHome: document.querySelector("#footer-home"),
   welcomeSplash: document.querySelector("#welcome-splash"),
-  welcomeRingArc: document.querySelector("#welcome-ring-arc"),
-  welcomeRingOuter: document.querySelector("#welcome-ring-outer"),
-  welcomeRingGeo: document.querySelector("#welcome-ring-geo"),
+  mascotShadow: document.querySelector("#mascot-shadow"),
+  mascotBody: document.querySelector("#mascot-body"),
+  mascotHead: document.querySelector("#mascot-head"),
+  mascotEarL: document.querySelector("#mascot-ear-l"),
+  mascotEarR: document.querySelector("#mascot-ear-r"),
+  mascotEyes: document.querySelector("#mascot-eyes"),
+  mascotTail: document.querySelector("#mascot-tail"),
+  mascotOrb: document.querySelector("#mascot-orb"),
   welcomeStatus: document.querySelector("#welcome-status"),
   welcomePercent: document.querySelector("#welcome-percent"),
   welcomeBarFill: document.querySelector("#welcome-bar-fill"),
@@ -56,9 +61,6 @@ const elements = {
   searchDropdownList: document.querySelector("#search-dropdown-list"),
   searchDropdownAll: document.querySelector("#search-dropdown-all"),
   homeShelves: document.querySelector("#categories"),
-  sessionFeedBar: document.querySelector("#session-feed-bar"),
-  sessionSummaryText: document.querySelector("#session-summary-text"),
-  sessionMoodPills: document.querySelector("#session-mood-pills"),
   shelfList: document.querySelector("#shelf-list"),
   sectionTitle: document.querySelector("#section-title"),
   seasonLabel: document.querySelector("#season-label"),
@@ -226,7 +228,6 @@ function trackInterest(signal) {
   state.userProfile = updated.profile;
   state.sessionModel = updated.session;
   persistUserProfile();
-  renderSessionInterestBar();
   if (!state.showingSaved && !state.isSearchResults && state.catalog.length) {
     renderShelves();
     if (state.sortBy === "for-you") applyFilters();
@@ -815,58 +816,9 @@ function createAnimeCard(anime, index) {
   const desc = document.createElement("p");
   desc.className = "card-desc";
   desc.textContent = anime.description || "Explore episodes and stream details.";
-  copy.append(title, subtitle);
-  if (anime.prediction?.primaryReason) {
-    const reason = document.createElement("p");
-    reason.className = "card-reason";
-    reason.textContent = `${anime.prediction.matchPercent}% · ${anime.prediction.primaryReason}`;
-    copy.append(reason);
-  }
-  copy.append(desc);
+  copy.append(title, subtitle, desc);
   card.append(posterWrap, copy);
   return card;
-}
-
-function renderSessionInterestBar() {
-  if (!elements.sessionFeedBar || !elements.sessionSummaryText || !elements.sessionMoodPills) return;
-  if (!state.catalog.length || state.showingSaved || state.isSearchResults) {
-    elements.sessionFeedBar.hidden = true;
-    return;
-  }
-  const summary = summarizeSessionInterest(state.userProfile, state.sessionModel);
-  elements.sessionFeedBar.hidden = false;
-  if (summary.hasSessionSignals && summary.sessionGenres.length) {
-    elements.sessionSummaryText.textContent = `Predicted for this session (${summary.confidence}% fit): ${summary.sessionGenres.join(" · ")}`;
-  } else if (summary.topGenres.length) {
-    elements.sessionSummaryText.textContent = `Tuned to your taste: ${summary.topGenres.slice(0, 3).join(" · ")}`;
-  } else {
-    elements.sessionSummaryText.textContent = "Adapting live as you inspect, search, save, or play series.";
-  }
-
-  elements.sessionMoodPills.replaceChildren();
-  const moodGenres = summary.topGenres.length
-    ? summary.topGenres
-    : [...new Set(state.catalog.flatMap((item) => item.genres))].slice(0, 4);
-
-  moodGenres.forEach((genre) => {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = `mood-chip${state.activeFilter === genre ? " is-active" : ""}`;
-    chip.textContent = genre;
-    chip.addEventListener("click", () => {
-      state.activeFilter = state.activeFilter === genre ? "all" : genre;
-      elements.genreFilter.value = state.activeFilter;
-      state.visibleCount = 12;
-      if (state.activeFilter !== "all") {
-        state.sortBy = "for-you";
-        elements.sortFilter.value = "for-you";
-        trackInterest({ type: "filter", filterGenre: genre });
-      }
-      applyFilters();
-      scrollToNavTarget("seasonal", true);
-    });
-    elements.sessionMoodPills.append(chip);
-  });
 }
 
 let shelfRevealObserver = null;
@@ -896,7 +848,6 @@ function observeShelfReveals() {
 
 function renderShelves() {
   const anime = state.catalog;
-  renderSessionInterestBar();
   const dateKey = getLocalDateKey();
   const feedContext = {
     profile: state.userProfile,
@@ -2706,21 +2657,56 @@ async function waitForInitialMediaReady() {
   }
 }
 
-function renderSplashProgress(value, stage = "loading") {
+function renderMascotFrame(elapsedMs = 0) {
+  const t = elapsedMs / 1000;
+  const beat = Math.sin(t * 5.2);
+  const hop = Math.max(0, -beat);
+  const squashX = 1 + (0.06 * beat);
+  const stretchY = 1 - (0.06 * beat);
+  const liftY = -hop * 10;
+
+  if (elements.mascotBody) {
+    elements.mascotBody.style.transform = `translateY(${liftY.toFixed(2)}px) scale(${squashX.toFixed(3)}, ${stretchY.toFixed(3)})`;
+  }
+  if (elements.mascotHead) {
+    const headTilt = Math.sin(t * 2.6) * 5.5;
+    const headLagY = -Math.max(0, -Math.sin(t * 5.2 - 0.35)) * 12;
+    elements.mascotHead.style.transform = `translateY(${headLagY.toFixed(2)}px) rotate(${headTilt.toFixed(2)}deg)`;
+  }
+  if (elements.mascotEarL) {
+    const earL = Math.sin(t * 5.2 - 0.8) * 7;
+    elements.mascotEarL.style.transform = `rotate(${earL.toFixed(2)}deg)`;
+  }
+  if (elements.mascotEarR) {
+    const earR = -Math.sin(t * 5.2 - 0.8) * 7;
+    elements.mascotEarR.style.transform = `rotate(${earR.toFixed(2)}deg)`;
+  }
+  if (elements.mascotTail) {
+    const tailAngle = Math.sin(t * 6.4) * 14;
+    elements.mascotTail.style.transform = `translateY(${(liftY * 0.65).toFixed(2)}px) rotate(${tailAngle.toFixed(2)}deg)`;
+  }
+  if (elements.mascotOrb) {
+    const orbX = Math.cos(t * 2.8) * 6;
+    const orbY = Math.sin(t * 5.6) * 7;
+    elements.mascotOrb.style.transform = `translate(${orbX.toFixed(2)}px, ${orbY.toFixed(2)}px)`;
+  }
+  if (elements.mascotShadow) {
+    const shadowScale = 1 - hop * 0.18;
+    elements.mascotShadow.style.transform = `scale(${shadowScale.toFixed(3)}, 1)`;
+  }
+  if (elements.mascotEyes) {
+    const blinkCycle = t % 1.9;
+    const blinkScale = blinkCycle > 1.72 ? Math.max(0.12, 1 - Math.sin(((blinkCycle - 1.72) / 0.18) * Math.PI) * 0.9) : 1;
+    elements.mascotEyes.style.transform = `scaleY(${blinkScale.toFixed(3)})`;
+  }
+}
+
+function renderSplashProgress(value, stage = "loading", elapsedMs = 0) {
   const clamped = Math.max(0, Math.min(100, value));
   const rounded = Math.round(clamped);
+  renderMascotFrame(elapsedMs);
   if (elements.welcomeBarFill) {
     elements.welcomeBarFill.style.width = `${clamped.toFixed(2)}%`;
-  }
-  if (elements.welcomeRingArc) {
-    const circumference = 339.29;
-    elements.welcomeRingArc.style.strokeDashoffset = `${(circumference * (1 - clamped / 100)).toFixed(2)}`;
-  }
-  if (elements.welcomeRingOuter) {
-    elements.welcomeRingOuter.style.transform = `rotate(${(clamped * 1.44).toFixed(2)}deg)`;
-  }
-  if (elements.welcomeRingGeo) {
-    elements.welcomeRingGeo.style.transform = `rotate(${(-clamped * 0.9).toFixed(2)}deg)`;
   }
   if (elements.welcomePercent) {
     const label = `${rounded}%`;
@@ -2808,7 +2794,7 @@ function runInitialLoadWithSplash() {
       const t = Math.min(1, (now - finishingStart) / finishDuration);
       const eased = 1 - Math.pow(1 - t, 3);
       currentProgress = finishFrom + (100 - finishFrom) * eased;
-      renderSplashProgress(currentProgress, "ready");
+      renderSplashProgress(currentProgress, "ready", elapsed);
       if (t >= 1) {
         splashFrameId = 0;
         window.requestAnimationFrame(() => {
@@ -2824,7 +2810,7 @@ function runInitialLoadWithSplash() {
       const tailGain = (cap - 84) * (1 - Math.exp(-tailElapsed / 2200));
       const target = Math.min(cap, baseEased + (baseRatio >= 1 ? tailGain : 0));
       currentProgress = Math.max(currentProgress, target);
-      renderSplashProgress(currentProgress, seriesLoaded ? "media" : "loading");
+      renderSplashProgress(currentProgress, seriesLoaded ? "media" : "loading", elapsed);
     }
 
     splashFrameId = window.requestAnimationFrame(tick);

@@ -10,52 +10,59 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=18">
+    <link rel="stylesheet" href="styles.css?v=19">
     <script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
-    <script type="module" src="app.js?v=18"></script>
+    <script type="module" src="app.js?v=19"></script>
   </head>
   <body>
     <div class="welcome-splash" id="welcome-splash" role="status" aria-label="Welcome to Yugen">
       <div class="welcome-glow" aria-hidden="true"></div>
-      <div class="welcome-petals" aria-hidden="true">
-        <span class="welcome-petal"></span>
-        <span class="welcome-petal"></span>
-        <span class="welcome-petal"></span>
-        <span class="welcome-petal"></span>
-        <span class="welcome-petal"></span>
-        <span class="welcome-petal"></span>
-      </div>
-      <div class="welcome-frame" aria-hidden="true">
-        <span class="welcome-corner welcome-corner--tl"></span>
-        <span class="welcome-corner welcome-corner--br"></span>
-      </div>
       <div class="welcome-inner">
-        <div class="welcome-emblem-wrap" aria-hidden="true">
-          <svg class="welcome-emblem" viewBox="0 0 136 136">
-            <defs>
-              <linearGradient id="yugen-seal-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#8b5cf6"></stop>
-                <stop offset="55%" stop-color="#f472b6"></stop>
-                <stop offset="100%" stop-color="#2dd4bf"></stop>
-              </linearGradient>
-            </defs>
-            <g class="welcome-ring-outer" id="welcome-ring-outer">
-              <circle cx="68" cy="68" r="62" class="welcome-ring-ticks"></circle>
-              <circle cx="68" cy="68" r="54" class="welcome-ring-track"></circle>
+        <div class="welcome-mascot-stage" aria-hidden="true">
+          <svg class="welcome-mascot" viewBox="0 0 180 176" fill="none">
+            <ellipse class="mascot-shadow" id="mascot-shadow" cx="88" cy="156" rx="40" ry="8"></ellipse>
+            <g id="mascot-orb">
+              <circle cx="144" cy="54" r="13" fill="rgba(139, 92, 246, 0.28)"></circle>
+              <path d="M144 37 C149 44 153 49 152 55 C151 60 147 64 143 64 C138 64 135 59 136 53 C137 47 141 42 144 37 Z" fill="#a78bfa" stroke="#0b0a12" stroke-width="3.5" stroke-linejoin="round"></path>
+              <circle cx="143" cy="55" r="4" fill="#2dd4bf"></circle>
             </g>
-            <g class="welcome-ring-geo" id="welcome-ring-geo">
-              <rect x="33" y="33" width="70" height="70" rx="8" class="welcome-seal-diamond"></rect>
-              <rect x="33" y="33" width="70" height="70" rx="8" transform="rotate(45 68 68)" class="welcome-seal-diamond"></rect>
+            <g id="mascot-tail">
+              <path d="M110 132 C136 132 152 114 146 92 C142 78 130 74 123 82 C119 87 120 96 125 101 C119 102 111 108 106 118 Z" fill="#f59e0b" stroke="#0b0a12" stroke-width="4" stroke-linejoin="round"></path>
+              <path d="M146 92 C144 82 135 76 128 80 C134 86 136 94 133 102 C140 100 145 96 146 92 Z" fill="#fef3c7"></path>
             </g>
-            <circle cx="68" cy="68" r="54" class="welcome-ring-arc" id="welcome-ring-arc"></circle>
+            <g id="mascot-body">
+              <path d="M62 114 C58 132 61 149 88 149 C115 149 118 132 114 114 Z" fill="#fbbf24" stroke="#0b0a12" stroke-width="4" stroke-linejoin="round"></path>
+              <path d="M98 116 C110 120 113 136 105 146 C113 142 116 130 114 114 Z" fill="#d97706"></path>
+              <path d="M63 114 C75 122 101 122 113 114 C116 119 114 126 104 128 C94 130 82 130 72 128 C62 126 60 119 63 114 Z" fill="#8b5cf6" stroke="#0b0a12" stroke-width="3.8" stroke-linejoin="round"></path>
+              <path d="M96 124 L112 137 L101 141 L90 128 Z" fill="#a78bfa" stroke="#0b0a12" stroke-width="3.5" stroke-linejoin="round"></path>
+            </g>
+            <g id="mascot-head">
+              <g id="mascot-ear-l">
+                <path d="M52 72 L40 30 L74 56 Z" fill="#fbbf24" stroke="#0b0a12" stroke-width="4" stroke-linejoin="round"></path>
+                <path d="M53 64 L46 40 L67 56 Z" fill="#f472b6"></path>
+              </g>
+              <g id="mascot-ear-r">
+                <path d="M124 72 L136 30 L102 56 Z" fill="#f59e0b" stroke="#0b0a12" stroke-width="4" stroke-linejoin="round"></path>
+                <path d="M123 64 L130 40 L109 56 Z" fill="#f472b6"></path>
+              </g>
+              <path d="M46 86 C46 58 64 48 88 48 C112 48 130 58 130 86 C130 109 113 121 88 121 C63 121 46 109 46 86 Z" fill="#fbbf24" stroke="#0b0a12" stroke-width="4" stroke-linejoin="round"></path>
+              <path d="M114 55 C124 64 128 76 128 88 C128 106 113 117 95 119 C110 112 118 100 118 82 C118 70 116 61 114 55 Z" fill="#d97706"></path>
+              <path d="M51 91 C57 86 67 89 75 98 C81 104 85 111 88 118 C66 118 52 108 51 91 Z" fill="#fef3c7"></path>
+              <path d="M125 91 C119 86 109 89 101 98 C95 104 91 111 88 118 C110 118 124 108 125 91 Z" fill="#fde68a"></path>
+              <path d="M84 62 Q88 57 92 62 Q88 66 84 62 Z" fill="#8b5cf6" stroke="#0b0a12" stroke-width="2" stroke-linejoin="round"></path>
+              <g id="mascot-eyes">
+                <ellipse cx="70" cy="85" rx="6.5" ry="8.5" fill="#0b0a12"></ellipse>
+                <circle cx="68" cy="82" r="2.3" fill="#ffffff"></circle>
+                <ellipse cx="106" cy="85" rx="6.5" ry="8.5" fill="#0b0a12"></ellipse>
+                <circle cx="104" cy="82" r="2.3" fill="#ffffff"></circle>
+              </g>
+              <path d="M85 95 L91 95 L88 99 Z" fill="#0b0a12"></path>
+              <path d="M81 102 Q88 107 95 102" stroke="#0b0a12" stroke-width="3" stroke-linecap="round"></path>
+            </g>
           </svg>
-          <span class="brand-mark welcome-mark"><span></span><span></span><span></span></span>
         </div>
-        <span class="welcome-kanji">幽玄 · ANIME ARCHIVE</span>
         <div class="welcome-logo">
-          <span class="welcome-bracket" aria-hidden="true">「</span>
           <span class="welcome-wordmark">yugen<span class="brand-period">.</span></span>
-          <span class="welcome-bracket" aria-hidden="true">」</span>
         </div>
         <p class="welcome-tagline">A quieter way to watch anime</p>
         <div class="welcome-progress">
@@ -167,13 +174,6 @@
       </section>
 
       <section class="home-shelves page-shell" id="categories" aria-label="Anime categories">
-        <div class="session-feed-bar" id="session-feed-bar" hidden>
-          <div class="session-feed-copy">
-            <span class="session-badge"><span class="live-dot"></span>LIVE SESSION MODEL</span>
-            <p class="session-summary" id="session-summary-text">Adapting to what you explore this session.</p>
-          </div>
-          <div class="session-mood-pills" id="session-mood-pills" aria-label="Predicted session interests"></div>
-        </div>
         <div id="shelf-list"></div>
       </section>
 
