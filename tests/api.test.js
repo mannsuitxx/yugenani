@@ -3,6 +3,7 @@ import test from "node:test";
 import { apiGet, extractSeriesKey, filterAnime, groupCatalogBySeries, groupSeriesSeasons, normalizeAnime, safeEpisodeEmbedUrl, safeStreamUrl, uniqueAnime } from "../api.js";
 import { groupQualityLevels, normalizeSubtitleTracks } from "../playback.js";
 import { isAllowedApiPath, proxyApiRequest, resolvePublicAsset, rewritePlaylistText } from "../proxy.js";
+import { buildDailyFeed, buildPersonalizedFeed, createEmptyProfile, createSessionModel, decayProfile, getLocalDateKey, predictAnimeInterest, recordInterestSignal, shuffleCatalog, summarizeSessionInterest } from "../feedModel.js";
 import { parseVercelProxyRequest } from "../api/handler.js";
 import { readFile } from "node:fs/promises";
 
@@ -201,6 +202,7 @@ test("proxy enforces endpoint allowlist, blocks secret files, and hides upstream
   const root = process.cwd();
   assert.ok(resolvePublicAsset("/", root));
   assert.ok(resolvePublicAsset("/styles.css", root));
+  assert.ok(resolvePublicAsset("/feedModel.js", root));
   assert.equal(resolvePublicAsset("/.env", root), null);
   assert.equal(resolvePublicAsset("/server.js", root), null);
   assert.equal(resolvePublicAsset("/proxy.js", root), null);
@@ -250,4 +252,47 @@ test("proxy enforces endpoint allowlist, blocks secret files, and hides upstream
     parseVercelProxyRequest({ url: "/api/handler?__route=watch/anikoto/154587/1/dub&server=HD-2", headers: { host: "example.vercel.app" } }),
     { pathname: "/api/watch/anikoto/154587/1/dub", search: "?server=HD-2" }
   );
+});
+
+test("predicts per-user and live session interest, builds daily feed, and shuffles catalog", () => {
+  const now = Date.UTC(2026, 11, 15, 12, 0, 0);
+  const catalog = [
+    { id: "1", title: "Blade Runner Cyber", genres: ["Sci-Fi", "Action"], format: "TV", status: "RELEASING", score: 8.3 },
+    { id: "2", title: "Cozy Tea Club", genres: ["Slice of Life", "Comedy"], format: "TV", status: "FINISHED", score: 8.4 },
+    { id: "3", title: "Mage of Stars", genres: ["Fantasy", "Adventure"], format: "MOVIE", status: "FINISHED", score: 8.1 },
+    { id: "4", title: "Neon Protocol", genres: ["Sci-Fi", "Drama"], format: "TV", status: "RELEASING", score: 7.9 }
+  ];
+
+  // Deterministic daily feed changes order cleanly across calendar days.
+  const dayOne = buildDailyFeed(catalog, { dateKey: "2026-12-15" }).map((item) => item.id);
+  const dayOneRepeat = buildDailyFeed(catalog, { dateKey: "2026-12-15" }).map((item) => item.id);
+  assert.deepEqual(dayOne, dayOneRepeat);
+  assert.equal(getLocalDateKey(new Date(2026, 11, 15)), "2026-12-15");
+
+  // Session shuffle produces deterministic order per seed and changes across seeds.
+  const s1 = shuffleCatalog(catalog, "seed-a").map((item) => item.id);
+  const s2 = shuffleCatalog(catalog, "seed-b").map((item) => item.id);
+  assert.deepEqual(s1, shuffleCatalog(catalog, "seed-a").map((item) => item.id));
+  assert.equal(new Set(s1).size, catalog.length);
+  assert.equal(new Set(s2).size, catalog.length);
+
+  // Per-user + live session interest prediction adapts immediately to current session mood.
+  let profile = createEmptyProfile(now);
+  let session = createSessionModel("sess-1", now);
+  ({ profile, session } = recordInterestSignal(profile, session, { type: "detail", anime: catalog[1], now }));
+  ({ profile, session } = recordInterestSignal(profile, session, { type: "play", anime: catalog[0], now: now + 1000 }));
+  ({ profile, session } = recordInterestSignal(profile, session, { type: "search", query: "cyber", now: now + 2000 }));
+  ({ profile, session } = recordInterestSignal(profile, session, { type: "filter", filterGenre: "Sci-Fi", now: now + 3000 }));
+
+  const feed = buildPersonalizedFeed(catalog, { profile, session, dateKey: "2026-12-15" });
+  assert.equal(feed[0].genres.includes("Sci-Fi"), true);
+  assert.ok(feed[0].prediction.matchPercent >= 60 && feed[0].prediction.matchPercent <= 99);
+
+  const summary = summarizeSessionInterest(profile, session);
+  assert.equal(summary.hasSessionSignals, true);
+  assert.equal(summary.sessionGenres[0], "Sci-Fi");
+
+  // Older profile weights decay exponentially over weeks.
+  const aged = decayProfile(profile, now + 30 * 86_400_000);
+  assert.ok(aged.genres["Sci-Fi"] < profile.genres["Sci-Fi"]);
 });

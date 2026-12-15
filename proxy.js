@@ -16,6 +16,7 @@ const PUBLIC_FILES = new Map([
   ["/styles.css", { file: "styles.css", type: "text/css; charset=utf-8" }],
   ["/app.js", { file: "app.js", type: "text/javascript; charset=utf-8" }],
   ["/api.js", { file: "api.js", type: "text/javascript; charset=utf-8" }],
+  ["/feedModel.js", { file: "feedModel.js", type: "text/javascript; charset=utf-8" }],
   ["/playback.js", { file: "playback.js", type: "text/javascript; charset=utf-8" }]
 ]);
 

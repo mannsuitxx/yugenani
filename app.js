@@ -1,4 +1,5 @@
 import { apiGet, extractBaseTitle, extractSeriesKey, filterAnime, groupCatalogBySeries, groupSeriesSeasons, normalizeAnime, safeEpisodeEmbedUrl, safeHttpsUrl, safeStreamUrl, uniqueAnime } from "./api.js";
+import { buildDailyFeed, buildPersonalizedFeed, createEmptyProfile, createSessionModel, decayProfile, getLocalDateKey, recordInterestSignal, seedProfileFromWatchlist, shuffleCatalog, summarizeSessionInterest } from "./feedModel.js";
 import { groupQualityLevels, normalizeSubtitleTracks } from "./playback.js";
 
 const DEFAULT_FEATURED_QUERY = "Frieren";
@@ -24,6 +25,9 @@ const elements = {
   brandHome: document.querySelector("#brand-home"),
   footerHome: document.querySelector("#footer-home"),
   welcomeSplash: document.querySelector("#welcome-splash"),
+  welcomeRingArc: document.querySelector("#welcome-ring-arc"),
+  welcomeRingOuter: document.querySelector("#welcome-ring-outer"),
+  welcomeRingGeo: document.querySelector("#welcome-ring-geo"),
   welcomeStatus: document.querySelector("#welcome-status"),
   welcomePercent: document.querySelector("#welcome-percent"),
   welcomeBarFill: document.querySelector("#welcome-bar-fill"),
@@ -52,6 +56,9 @@ const elements = {
   searchDropdownList: document.querySelector("#search-dropdown-list"),
   searchDropdownAll: document.querySelector("#search-dropdown-all"),
   homeShelves: document.querySelector("#categories"),
+  sessionFeedBar: document.querySelector("#session-feed-bar"),
+  sessionSummaryText: document.querySelector("#session-summary-text"),
+  sessionMoodPills: document.querySelector("#session-mood-pills"),
   shelfList: document.querySelector("#shelf-list"),
   sectionTitle: document.querySelector("#section-title"),
   seasonLabel: document.querySelector("#season-label"),
@@ -60,6 +67,9 @@ const elements = {
   formatFilter: document.querySelector("#format-filter"),
   statusFilter: document.querySelector("#status-filter"),
   sortFilter: document.querySelector("#sort-filter"),
+  shuffleNowBtn: document.querySelector("#shuffle-now-btn"),
+  autoShuffleToggle: document.querySelector("#auto-shuffle-toggle"),
+  backToTop: document.querySelector("#back-to-top"),
   catalogCount: document.querySelector("#catalog-count"),
   clearFilters: document.querySelector("#clear-filters"),
   loadMore: document.querySelector("#load-more"),
@@ -137,6 +147,7 @@ const elements = {
 }
 
 const savedAnimeById = loadSavedAnime();
+const initialUserProfile = seedProfileFromWatchlist(loadUserProfile(), [...savedAnimeById.values()]);
 const state = {
   catalog: [],
   visibleCatalog: [],
@@ -159,6 +170,10 @@ const state = {
   activeFormat: "all",
   activeStatus: "all",
   sortBy: "top-rated",
+  shuffleSeed: String(Date.now()),
+  autoShuffle: false,
+  autoShuffleTimer: 0,
+  isCatalogHovered: false,
   visibleCount: 12,
   viewMode: "grid",
   showingSaved: false,
@@ -167,6 +182,9 @@ const state = {
   homeSnapshot: null,
   viewTransitionToken: 0,
   navScrollLockUntil: 0,
+  scrollAnimId: 0,
+  userProfile: initialUserProfile,
+  sessionModel: createSessionModel(Date.now()),
   savedAnimeById,
   savedIds: new Set(savedAnimeById.keys()),
   seriesCache: new Map(),
@@ -185,6 +203,35 @@ const state = {
   lastFocusedElement: null,
   toastTimer: null
 };
+
+function loadUserProfile() {
+  try {
+    const raw = JSON.parse(localStorage.getItem("yugen-user-profile") || "null");
+    return decayProfile(raw);
+  } catch {
+    return createEmptyProfile();
+  }
+}
+
+function persistUserProfile() {
+  try {
+    localStorage.setItem("yugen-user-profile", JSON.stringify(state.userProfile));
+  } catch {
+    // Ignore storage quota or private browsing errors.
+  }
+}
+
+function trackInterest(signal) {
+  const updated = recordInterestSignal(state.userProfile, state.sessionModel, signal);
+  state.userProfile = updated.profile;
+  state.sessionModel = updated.session;
+  persistUserProfile();
+  renderSessionInterestBar();
+  if (!state.showingSaved && !state.isSearchResults && state.catalog.length) {
+    renderShelves();
+    if (state.sortBy === "for-you") applyFilters();
+  }
+}
 
 function loadStoredAudioType() {
   try {
@@ -507,11 +554,81 @@ function getSectionScrollTop(target) {
   return Math.max(0, elements.seasonalSection.getBoundingClientRect().top + window.scrollY - topbarHeight - 14);
 }
 
+function smoothScrollTo(targetTop, duration = 620) {
+  if (state.scrollAnimId) {
+    window.cancelAnimationFrame(state.scrollAnimId);
+    state.scrollAnimId = 0;
+  }
+  const dest = Math.max(0, targetTop);
+  if (prefersReducedMotion()) {
+    window.scrollTo(0, dest);
+    return;
+  }
+  const startTop = window.scrollY;
+  const delta = dest - startTop;
+  if (Math.abs(delta) < 2) {
+    window.scrollTo(0, dest);
+    return;
+  }
+  const startTime = performance.now();
+  const stopOnUserInput = () => {
+    if (state.scrollAnimId) {
+      window.cancelAnimationFrame(state.scrollAnimId);
+      state.scrollAnimId = 0;
+    }
+    cleanup();
+  };
+  const cleanup = () => {
+    window.removeEventListener("wheel", stopOnUserInput);
+    window.removeEventListener("touchstart", stopOnUserInput);
+  };
+  window.addEventListener("wheel", stopOnUserInput, { passive: true, once: true });
+  window.addEventListener("touchstart", stopOnUserInput, { passive: true, once: true });
+
+  const step = (now) => {
+    const t = Math.min(1, (now - startTime) / duration);
+    const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    window.scrollTo(0, startTop + delta * eased);
+    if (t < 1) {
+      state.scrollAnimId = window.requestAnimationFrame(step);
+    } else {
+      state.scrollAnimId = 0;
+      cleanup();
+    }
+  };
+  state.scrollAnimId = window.requestAnimationFrame(step);
+}
+
+function smoothScrollElementBy(container, deltaX, duration = 420) {
+  if (!container) return;
+  if (prefersReducedMotion()) {
+    container.scrollLeft += deltaX;
+    return;
+  }
+  const startLeft = container.scrollLeft;
+  const maxLeft = Math.max(0, container.scrollWidth - container.clientWidth);
+  const targetLeft = Math.max(0, Math.min(maxLeft, startLeft + deltaX));
+  const change = targetLeft - startLeft;
+  if (Math.abs(change) < 2) return;
+  const startTime = performance.now();
+  const step = (now) => {
+    const t = Math.min(1, (now - startTime) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    container.scrollLeft = startLeft + change * eased;
+    if (t < 1) window.requestAnimationFrame(step);
+  };
+  window.requestAnimationFrame(step);
+}
+
 function scrollToNavTarget(target, smooth = true) {
   const useSmooth = smooth && !prefersReducedMotion();
-  state.navScrollLockUntil = performance.now() + (useSmooth ? 750 : 120);
+  state.navScrollLockUntil = performance.now() + (useSmooth ? 760 : 120);
   const top = getSectionScrollTop(target);
-  window.scrollTo({ top, behavior: useSmooth ? "smooth" : "auto" });
+  if (useSmooth) {
+    smoothScrollTo(top, 640);
+  } else {
+    window.scrollTo({ top, behavior: "auto" });
+  }
 }
 
 function applyWatchlistView() {
@@ -698,13 +815,99 @@ function createAnimeCard(anime, index) {
   const desc = document.createElement("p");
   desc.className = "card-desc";
   desc.textContent = anime.description || "Explore episodes and stream details.";
-  copy.append(title, subtitle, desc);
+  copy.append(title, subtitle);
+  if (anime.prediction?.primaryReason) {
+    const reason = document.createElement("p");
+    reason.className = "card-reason";
+    reason.textContent = `${anime.prediction.matchPercent}% · ${anime.prediction.primaryReason}`;
+    copy.append(reason);
+  }
+  copy.append(desc);
   card.append(posterWrap, copy);
   return card;
 }
 
+function renderSessionInterestBar() {
+  if (!elements.sessionFeedBar || !elements.sessionSummaryText || !elements.sessionMoodPills) return;
+  if (!state.catalog.length || state.showingSaved || state.isSearchResults) {
+    elements.sessionFeedBar.hidden = true;
+    return;
+  }
+  const summary = summarizeSessionInterest(state.userProfile, state.sessionModel);
+  elements.sessionFeedBar.hidden = false;
+  if (summary.hasSessionSignals && summary.sessionGenres.length) {
+    elements.sessionSummaryText.textContent = `Predicted for this session (${summary.confidence}% fit): ${summary.sessionGenres.join(" · ")}`;
+  } else if (summary.topGenres.length) {
+    elements.sessionSummaryText.textContent = `Tuned to your taste: ${summary.topGenres.slice(0, 3).join(" · ")}`;
+  } else {
+    elements.sessionSummaryText.textContent = "Adapting live as you inspect, search, save, or play series.";
+  }
+
+  elements.sessionMoodPills.replaceChildren();
+  const moodGenres = summary.topGenres.length
+    ? summary.topGenres
+    : [...new Set(state.catalog.flatMap((item) => item.genres))].slice(0, 4);
+
+  moodGenres.forEach((genre) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = `mood-chip${state.activeFilter === genre ? " is-active" : ""}`;
+    chip.textContent = genre;
+    chip.addEventListener("click", () => {
+      state.activeFilter = state.activeFilter === genre ? "all" : genre;
+      elements.genreFilter.value = state.activeFilter;
+      state.visibleCount = 12;
+      if (state.activeFilter !== "all") {
+        state.sortBy = "for-you";
+        elements.sortFilter.value = "for-you";
+        trackInterest({ type: "filter", filterGenre: genre });
+      }
+      applyFilters();
+      scrollToNavTarget("seasonal", true);
+    });
+    elements.sessionMoodPills.append(chip);
+  });
+}
+
+let shelfRevealObserver = null;
+
+function observeShelfReveals() {
+  const shelves = [...elements.shelfList.querySelectorAll(".anime-shelf")];
+  if (!shelves.length) return;
+  if (prefersReducedMotion() || typeof window.IntersectionObserver !== "function") {
+    shelves.forEach((shelf) => shelf.classList.add("is-revealed"));
+    return;
+  }
+  shelfRevealObserver?.disconnect();
+  shelfRevealObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add("is-revealed");
+        shelfRevealObserver?.unobserve(entry.target);
+      }
+    });
+  }, { rootMargin: "0px 0px -8% 0px", threshold: 0.05 });
+
+  shelves.forEach((shelf, index) => {
+    if (index < 2) shelf.classList.add("is-revealed");
+    else shelfRevealObserver.observe(shelf);
+  });
+}
+
 function renderShelves() {
   const anime = state.catalog;
+  renderSessionInterestBar();
+  const dateKey = getLocalDateKey();
+  const feedContext = {
+    profile: state.userProfile,
+    session: state.sessionModel,
+    savedIds: state.savedIds,
+    dateKey
+  };
+  const personalizedItems = buildPersonalizedFeed(anime, feedContext);
+  const dailyItems = buildDailyFeed(anime, feedContext);
+  const todayLabel = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
   const genres = [...new Set(anime.flatMap((item) => item.genres))]
     .map((genre) => ({
       title: genre,
@@ -712,9 +915,10 @@ function renderShelves() {
         .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
     }))
     .sort((a, b) => b.items.length - a.items.length)
-    .slice(0, 3);
+    .slice(0, 2);
   const categories = [
-    { title: "Popular this season", items: [...anime].sort((a, b) => (b.score ?? -1) - (a.score ?? -1)) },
+    { title: "For you · Session feed", items: personalizedItems },
+    { title: `Daily feed · ${todayLabel}`, items: dailyItems },
     { title: "Currently airing", items: anime.filter((item) => item.status === "RELEASING") },
     ...genres.map((genre) => ({ title: `Best in ${genre.title}`, items: genre.items }))
   ].filter((category) => category.items.length);
@@ -769,10 +973,10 @@ function renderShelves() {
       nextBtn.disabled = maxScroll <= 4 || track.scrollLeft >= maxScroll - 4;
     };
     prevBtn.addEventListener("click", () => {
-      track.scrollBy({ left: -Math.max(260, track.clientWidth * 0.78), behavior: "smooth" });
+      smoothScrollElementBy(track, -Math.max(260, track.clientWidth * 0.78), 420);
     });
     nextBtn.addEventListener("click", () => {
-      track.scrollBy({ left: Math.max(260, track.clientWidth * 0.78), behavior: "smooth" });
+      smoothScrollElementBy(track, Math.max(260, track.clientWidth * 0.78), 420);
     });
     track.addEventListener("scroll", syncShelfButtons, { passive: true });
     requestAnimationFrame(syncShelfButtons);
@@ -780,6 +984,7 @@ function renderShelves() {
     shelf.append(heading, track);
     elements.shelfList.append(shelf);
   });
+  observeShelfReveals();
 }
 
 function setCatalog(items, title, label) {
@@ -797,6 +1002,7 @@ function setCatalog(items, title, label) {
   elements.sectionTitle.textContent = title;
   elements.seasonLabel.textContent = label;
   applyFilters();
+  trackInterest({ type: "search", query: title });
 }
 
 function populateGenreFilter(anime) {
@@ -821,13 +1027,64 @@ function applyFilters() {
   const anime = state.showingSaved
     ? [...state.savedAnimeById.values()]
     : state.catalog;
-  state.visibleCatalog = filterAnime(anime, {
+  const modelSorts = new Set(["for-you", "daily", "shuffle"]);
+  const filtered = filterAnime(anime, {
     genre: state.activeFilter,
     format: state.activeFormat,
     status: state.activeStatus,
-    sortBy: state.sortBy
+    sortBy: modelSorts.has(state.sortBy) ? "relevance" : state.sortBy
   });
+
+  const feedContext = {
+    profile: state.userProfile,
+    session: state.sessionModel,
+    savedIds: state.savedIds,
+    dateKey: getLocalDateKey()
+  };
+
+  if (state.sortBy === "for-you") {
+    state.visibleCatalog = buildPersonalizedFeed(filtered, feedContext);
+  } else if (state.sortBy === "daily") {
+    state.visibleCatalog = buildDailyFeed(filtered, feedContext);
+  } else if (state.sortBy === "shuffle") {
+    state.visibleCatalog = shuffleCatalog(filtered, state.shuffleSeed);
+  } else {
+    state.visibleCatalog = filtered;
+  }
   renderCatalog();
+}
+
+function reshuffleCatalog(animate = true) {
+  state.shuffleSeed = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  state.sortBy = "shuffle";
+  elements.sortFilter.value = "shuffle";
+  state.visibleCount = 12;
+  if (elements.shuffleNowBtn && !prefersReducedMotion()) {
+    elements.shuffleNowBtn.classList.remove("is-spinning");
+    void elements.shuffleNowBtn.offsetWidth;
+    elements.shuffleNowBtn.classList.add("is-spinning");
+  }
+  if (animate && elements.animeTrack && !prefersReducedMotion()) {
+    elements.animeTrack.classList.add("is-shuffling");
+    window.setTimeout(() => {
+      applyFilters();
+      window.requestAnimationFrame(() => elements.animeTrack.classList.remove("is-shuffling"));
+    }, 150);
+    return;
+  }
+  applyFilters();
+}
+
+function syncAutoShuffleTimer() {
+  window.clearInterval(state.autoShuffleTimer);
+  state.autoShuffleTimer = 0;
+  elements.autoShuffleToggle?.setAttribute("aria-pressed", String(state.autoShuffle));
+  if (!state.autoShuffle) return;
+  state.autoShuffleTimer = window.setInterval(() => {
+    const modalOpen = !elements.detailModal.hidden || !elements.playerModal.hidden;
+    if (modalOpen || state.showingSaved || state.isCatalogHovered || state.sortBy !== "shuffle") return;
+    reshuffleCatalog(true);
+  }, 30_000);
 }
 
 function closeSearchDropdown() {
@@ -1140,6 +1397,7 @@ function populateDetailContent(anime) {
 
 function openDetails(anime) {
   state.lastFocusedElement = document.activeElement;
+  trackInterest({ type: "detail", anime });
   elements.detailSeasonsWrap.hidden = true;
   populateDetailContent(anime);
   showModal(elements.detailModal);
@@ -1169,7 +1427,8 @@ function updateSaveButton() {
 }
 
 function toggleSaved(anime) {
-  if (state.savedIds.has(anime.id)) {
+  const adding = !state.savedIds.has(anime.id);
+  if (!adding) {
     state.savedIds.delete(anime.id);
     state.savedAnimeById.delete(anime.id);
     showToast("Removed from your list.");
@@ -1178,6 +1437,7 @@ function toggleSaved(anime) {
     state.savedAnimeById.set(anime.id, anime);
     showToast("Added to your list.");
   }
+  trackInterest({ type: adding ? "save" : "unsave", anime });
   persistSavedAnime();
   updateListCount();
   updateHeroSaveButton();
@@ -1408,6 +1668,7 @@ async function startPlayback(anime, episodeNumber = 1, returnFocus = null) {
   state.activeAnime = anime;
   state.activeEpisode = episodeNumber;
   state.lastFocusedElement = returnFocus || document.activeElement;
+  trackInterest({ type: "play", anime });
   renderWatchSidebar(anime);
   syncAudioPills();
   elements.watchSeasonsWrap.hidden = true;
@@ -2161,6 +2422,9 @@ function bindEvents() {
   let scrollSpyFrame = 0;
   const syncNavWithScroll = () => {
     scrollSpyFrame = 0;
+    if (elements.backToTop) {
+      elements.backToTop.hidden = window.scrollY < 480;
+    }
     if (state.showingSaved || state.isSearchResults || !elements.seasonalSection) return;
     if (performance.now() < state.navScrollLockUntil) return;
     const topbarHeight = elements.topbar?.getBoundingClientRect().height || 70;
@@ -2168,6 +2432,7 @@ function bindEvents() {
     const nextNav = seasonalTop <= topbarHeight + window.innerHeight * 0.28 ? "seasonal" : "discover";
     if (nextNav !== state.activeNav) setActiveNav(nextNav);
   };
+  elements.backToTop?.addEventListener("click", () => smoothScrollTo(0, 660));
   window.addEventListener("scroll", () => {
     if (!scrollSpyFrame) scrollSpyFrame = window.requestAnimationFrame(syncNavWithScroll);
   }, { passive: true });
@@ -2321,11 +2586,13 @@ function bindEvents() {
   elements.genreFilter.addEventListener("change", () => {
     state.activeFilter = elements.genreFilter.value;
     state.visibleCount = 12;
+    if (state.activeFilter !== "all") trackInterest({ type: "filter", filterGenre: state.activeFilter });
     applyFilters();
   });
   elements.formatFilter.addEventListener("change", () => {
     state.activeFormat = elements.formatFilter.value;
     state.visibleCount = 12;
+    if (state.activeFormat !== "all") trackInterest({ type: "filter", filterFormat: state.activeFormat });
     applyFilters();
   });
   elements.statusFilter.addEventListener("change", () => {
@@ -2335,14 +2602,30 @@ function bindEvents() {
   });
   elements.sortFilter.addEventListener("change", () => {
     state.sortBy = elements.sortFilter.value;
+    if (state.sortBy === "shuffle") state.shuffleSeed = String(Date.now());
     state.visibleCount = 12;
     applyFilters();
   });
+  elements.shuffleNowBtn?.addEventListener("click", () => reshuffleCatalog(true));
+  elements.autoShuffleToggle?.addEventListener("click", () => {
+    state.autoShuffle = !state.autoShuffle;
+    if (state.autoShuffle) {
+      reshuffleCatalog(true);
+      showToast("Auto-shuffle enabled (every 30s).");
+    } else {
+      showToast("Auto-shuffle paused.");
+    }
+    syncAutoShuffleTimer();
+  });
+  elements.animeTrack.addEventListener("mouseenter", () => { state.isCatalogHovered = true; });
+  elements.animeTrack.addEventListener("mouseleave", () => { state.isCatalogHovered = false; });
   elements.clearFilters.addEventListener("click", () => {
     state.activeFilter = "all";
     state.activeFormat = "all";
     state.activeStatus = "all";
     state.sortBy = "top-rated";
+    state.autoShuffle = false;
+    syncAutoShuffleTimer();
     state.visibleCount = 12;
     elements.genreFilter.value = "all";
     elements.formatFilter.value = "all";
@@ -2428,6 +2711,16 @@ function renderSplashProgress(value, stage = "loading") {
   const rounded = Math.round(clamped);
   if (elements.welcomeBarFill) {
     elements.welcomeBarFill.style.width = `${clamped.toFixed(2)}%`;
+  }
+  if (elements.welcomeRingArc) {
+    const circumference = 339.29;
+    elements.welcomeRingArc.style.strokeDashoffset = `${(circumference * (1 - clamped / 100)).toFixed(2)}`;
+  }
+  if (elements.welcomeRingOuter) {
+    elements.welcomeRingOuter.style.transform = `rotate(${(clamped * 1.44).toFixed(2)}deg)`;
+  }
+  if (elements.welcomeRingGeo) {
+    elements.welcomeRingGeo.style.transform = `rotate(${(-clamped * 0.9).toFixed(2)}deg)`;
   }
   if (elements.welcomePercent) {
     const label = `${rounded}%`;
