@@ -15,6 +15,12 @@ const VOLUME_OFF_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hid
 const PLAYBACK_RATES = [0.5, 1, 1.25, 1.5, 2];
 
 const elements = {
+  topbar: document.querySelector("#topbar"),
+  mainNav: document.querySelector("#main-nav"),
+  navIndicator: document.querySelector("#nav-indicator"),
+  mainContent: document.querySelector("#main-content"),
+  discoverSection: document.querySelector("#discover"),
+  seasonalSection: document.querySelector("#seasonal"),
   brandHome: document.querySelector("#brand-home"),
   footerHome: document.querySelector("#footer-home"),
   welcomeSplash: document.querySelector("#welcome-splash"),
@@ -157,6 +163,10 @@ const state = {
   viewMode: "grid",
   showingSaved: false,
   isSearchResults: false,
+  activeNav: "discover",
+  homeSnapshot: null,
+  viewTransitionToken: 0,
+  navScrollLockUntil: 0,
   savedAnimeById,
   savedIds: new Set(savedAnimeById.keys()),
   seriesCache: new Map(),
@@ -232,17 +242,26 @@ function persistSavedAnime() {
   }
 }
 
-async function loadHome() {
+async function loadHome(options = {}) {
+  const { silent = false, force = false, navTarget = "discover" } = options;
+  if (!force && !silent && state.homeSnapshot && !state.showingSaved && !state.isSearchResults) {
+    restoreHomeSnapshot();
+    setActiveNav(navTarget);
+    if (navTarget === "seasonal") scrollToNavTarget("seasonal", false);
+    return;
+  }
   state.searchController?.abort();
   state.searchController = null;
   state.homeController?.abort();
   state.homeController = new AbortController();
-  state.showingSaved = false;
-  state.isSearchResults = false;
-  setActiveNav("discover");
-  updateListCount();
-  updateSearchClear();
-  hideStatus();
+  if (!silent) {
+    state.showingSaved = false;
+    state.isSearchResults = false;
+    setActiveNav(navTarget);
+    updateListCount();
+    updateSearchClear();
+    hideStatus();
+  }
   try {
     const [season, featuredSearch] = await Promise.all([
       apiGet("/api/anilist/season", { signal: state.homeController.signal }),
@@ -253,41 +272,40 @@ async function loadHome() {
       ? featuredSearch.results.map(normalizeAnime).filter(Boolean)[0]
       : null;
 
-    state.catalog = uniqueAnime(seasonalAnime);
-    state.visibleCatalog = state.catalog;
-    state.isSearchResults = false;
+    const catalog = uniqueAnime(seasonalAnime);
     const spotlightPool = uniqueAnime([
       ...(featuredAnime ? [featuredAnime] : []),
-      ...[...state.catalog].sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
+      ...[...catalog].sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
     ]).slice(0, 4);
-    state.spotlights = spotlightPool;
-    state.spotlightIndex = 0;
-    state.featured = spotlightPool[0] || null;
-    await ensureBannerImage(state.featured, state.homeController.signal);
-    elements.seasonLabel.textContent = season.season && season.seasonYear
-      ? `${season.season} ${season.seasonYear} · ${state.catalog.length} SERIES`
-      : `${state.catalog.length} SERIES`;
-    elements.sectionTitle.innerHTML = 'Browse the season<span class="heading-dot">.</span>';
-    populateGenreFilter(state.catalog);
-    populateFormatFilter(state.catalog);
-    state.activeFilter = "all";
-    state.activeFormat = "all";
-    state.activeStatus = "all";
-    elements.genreFilter.value = "all";
-    elements.formatFilter.value = "all";
-    elements.statusFilter.value = "all";
-    state.sortBy = "top-rated";
-    elements.sortFilter.value = state.sortBy;
-    state.visibleCount = 12;
-    renderFeatured();
-    renderSpotlightSwitcher();
-    renderShelves();
-    applyFilters();
+    const featured = spotlightPool[0] || null;
+    await ensureBannerImage(featured, state.homeController.signal);
+    const seasonLabel = season.season && season.seasonYear
+      ? `${season.season} ${season.seasonYear} · ${catalog.length} SERIES`
+      : `${catalog.length} SERIES`;
+
+    state.homeSnapshot = {
+      catalog,
+      seasonLabel,
+      spotlights: spotlightPool,
+      featured
+    };
+
+    if (silent || state.showingSaved || state.isSearchResults) {
+      return;
+    }
+
+    restoreHomeSnapshot();
+    setActiveNav(navTarget);
+    if (navTarget === "seasonal") scrollToNavTarget("seasonal", false);
   } catch (error) {
     if (error.name === "AbortError") return;
     console.error("Could not load the anime catalog.", error);
+    if (silent || state.showingSaved || state.isSearchResults) return;
     state.catalog = [];
     state.visibleCatalog = [];
+    if (elements.discoverSection) elements.discoverSection.hidden = false;
+    if (elements.homeShelves) elements.homeShelves.hidden = false;
+    elements.seasonalSection?.classList.remove("content-section--standalone");
     renderShelves();
     renderCatalog();
     elements.searchEmpty.hidden = true;
@@ -409,9 +427,162 @@ function updateHeroSaveButton() {
   elements.heroSave.querySelector("span").textContent = saved ? "In my list" : "Add to list";
 }
 
+function restoreHomeSnapshot() {
+  const snapshot = state.homeSnapshot;
+  if (!snapshot) return false;
+  state.showingSaved = false;
+  state.isSearchResults = false;
+  state.catalog = snapshot.catalog;
+  state.visibleCatalog = snapshot.catalog;
+  state.spotlights = snapshot.spotlights;
+  state.spotlightIndex = 0;
+  state.featured = snapshot.featured;
+  if (elements.discoverSection) elements.discoverSection.hidden = false;
+  if (elements.homeShelves) elements.homeShelves.hidden = false;
+  elements.seasonalSection?.classList.remove("content-section--standalone");
+  elements.seasonLabel.textContent = snapshot.seasonLabel;
+  elements.sectionTitle.innerHTML = 'Browse the season<span class="heading-dot">.</span>';
+  populateGenreFilter(state.catalog);
+  populateFormatFilter(state.catalog);
+  state.activeFilter = "all";
+  state.activeFormat = "all";
+  state.activeStatus = "all";
+  elements.genreFilter.value = "all";
+  elements.formatFilter.value = "all";
+  elements.statusFilter.value = "all";
+  state.sortBy = "top-rated";
+  elements.sortFilter.value = state.sortBy;
+  state.visibleCount = 12;
+  hideStatus();
+  updateListCount();
+  updateSearchClear();
+  renderFeatured();
+  renderSpotlightSwitcher();
+  renderShelves();
+  applyFilters();
+  return true;
+}
+
+function prefersReducedMotion() {
+  return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+}
+
+function runViewTransition(applyViewFn, afterRevealFn) {
+  const token = ++state.viewTransitionToken;
+  const main = elements.mainContent;
+  document.body.classList.remove("is-entered", "is-initial-reveal");
+  if (!main || prefersReducedMotion()) {
+    applyViewFn();
+    afterRevealFn?.();
+    return;
+  }
+  main.classList.add("is-view-leaving");
+  window.setTimeout(() => {
+    if (token !== state.viewTransitionToken) return;
+    applyViewFn();
+    window.requestAnimationFrame(() => {
+      if (token !== state.viewTransitionToken) return;
+      main.classList.remove("is-view-leaving");
+      afterRevealFn?.();
+    });
+  }, 165);
+}
+
+function getSectionScrollTop(target) {
+  if (target !== "seasonal" || !elements.seasonalSection) return 0;
+  const topbarHeight = elements.topbar?.getBoundingClientRect().height || 70;
+  return Math.max(0, elements.seasonalSection.getBoundingClientRect().top + window.scrollY - topbarHeight - 14);
+}
+
+function scrollToNavTarget(target, smooth = true) {
+  const useSmooth = smooth && !prefersReducedMotion();
+  state.navScrollLockUntil = performance.now() + (useSmooth ? 750 : 120);
+  const top = getSectionScrollTop(target);
+  window.scrollTo({ top, behavior: useSmooth ? "smooth" : "auto" });
+}
+
+function applyWatchlistView() {
+  state.showingSaved = true;
+  state.isSearchResults = false;
+  if (elements.discoverSection) elements.discoverSection.hidden = true;
+  if (elements.homeShelves) elements.homeShelves.hidden = true;
+  elements.seasonalSection?.classList.add("content-section--standalone");
+  state.activeFilter = "all";
+  state.activeFormat = "all";
+  state.activeStatus = "all";
+  state.sortBy = "top-rated";
+  elements.sortFilter.value = "top-rated";
+  populateGenreFilter([...state.savedAnimeById.values()]);
+  populateFormatFilter([...state.savedAnimeById.values()]);
+  elements.genreFilter.value = "all";
+  elements.formatFilter.value = "all";
+  elements.statusFilter.value = "all";
+  state.visibleCount = 12;
+  hideStatus();
+  elements.sectionTitle.innerHTML = 'Your watchlist<span class="heading-dot">.</span>';
+  elements.seasonLabel.textContent = `${state.savedAnimeById.size} SAVED`;
+  applyFilters();
+  setActiveNav("list");
+  updateListCount();
+}
+
+function switchToHomeView(target = "discover") {
+  clearTimeout(state.searchTimer);
+  state.searchController?.abort();
+  state.searchController = null;
+  closeSearchDropdown();
+  elements.searchInput.value = "";
+  updateSearchClear();
+  setActiveNav(target);
+
+  const needsModeReset = state.showingSaved || state.isSearchResults;
+  if (window.location.hash && window.history?.replaceState) {
+    window.history.replaceState(null, "", target === "seasonal" ? "#seasonal" : "#discover");
+  }
+
+  if (!needsModeReset && state.homeSnapshot) {
+    scrollToNavTarget(target, true);
+    return;
+  }
+
+  runViewTransition(() => {
+    if (!restoreHomeSnapshot()) {
+      loadHome({ force: true, navTarget: target });
+    }
+    setActiveNav(target);
+    scrollToNavTarget(target, false);
+  });
+}
+
+function switchToWatchlist() {
+  clearTimeout(state.searchTimer);
+  state.searchController?.abort();
+  state.searchController = null;
+  closeSearchDropdown();
+  elements.searchInput.value = "";
+  updateSearchClear();
+
+  if (state.showingSaved) {
+    switchToHomeView("discover");
+    return;
+  }
+
+  setActiveNav("list");
+  runViewTransition(() => {
+    applyWatchlistView();
+    scrollToNavTarget("list", false);
+  });
+  if (!state.homeSnapshot) {
+    loadHome({ silent: true });
+  }
+}
+
 function renderCatalog() {
   elements.animeTrack.replaceChildren();
-  elements.homeShelves.hidden = state.showingSaved || state.isSearchResults;
+  const isFocusedList = state.showingSaved || state.isSearchResults;
+  if (elements.discoverSection) elements.discoverSection.hidden = isFocusedList;
+  elements.homeShelves.hidden = isFocusedList;
+  elements.seasonalSection?.classList.toggle("content-section--standalone", isFocusedList);
   elements.animeTrack.classList.toggle("anime-track--list", state.viewMode === "list");
   const total = state.visibleCatalog.length;
   const shown = state.visibleCatalog.slice(0, state.visibleCount);
@@ -771,16 +942,17 @@ async function fetchSearchDropdown(query) {
 function applyFullSearchResults(query, items) {
   state.homeController?.abort();
   state.homeController = null;
-  state.showingSaved = false;
-  state.isSearchResults = true;
-  elements.homeShelves.hidden = true;
-  state.sortBy = "relevance";
-  elements.sortFilter.value = state.sortBy;
-  setActiveNav("seasonal");
-  setCatalog(items, "Search results", `${items.length} TITLES FOR “${query.toUpperCase()}”`);
-  elements.sectionTitle.innerHTML = 'Search results<span class="heading-dot">.</span>';
   closeSearchDropdown();
-  document.getElementById("seasonal")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  runViewTransition(() => {
+    state.showingSaved = false;
+    state.isSearchResults = true;
+    state.sortBy = "relevance";
+    elements.sortFilter.value = state.sortBy;
+    setActiveNav("seasonal");
+    setCatalog(items, "Search results", `${items.length} TITLES FOR “${query.toUpperCase()}”`);
+    elements.sectionTitle.innerHTML = 'Search results<span class="heading-dot">.</span>';
+    scrollToNavTarget("list", false);
+  });
 }
 
 async function searchAnime(query) {
@@ -790,11 +962,15 @@ async function searchAnime(query) {
   }
   state.homeController?.abort();
   state.homeController = null;
+  state.showingSaved = false;
   state.isSearchResults = true;
+  if (elements.discoverSection) elements.discoverSection.hidden = true;
   elements.homeShelves.hidden = true;
+  elements.seasonalSection?.classList.add("content-section--standalone");
   if (state.searchController) state.searchController.abort();
   state.searchController = new AbortController();
   hideStatus();
+  setActiveNav("seasonal");
   elements.seasonLabel.textContent = `SEARCHING FOR “${query.toUpperCase()}”`;
   elements.sectionTitle.innerHTML = 'Search results<span class="heading-dot">.</span>';
   elements.animeTrack.replaceChildren(...Array.from({ length: 6 }, () => {
@@ -806,7 +982,7 @@ async function searchAnime(query) {
   }));
   elements.searchEmpty.hidden = true;
   closeSearchDropdown();
-  document.getElementById("seasonal")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  scrollToNavTarget("list", true);
   try {
     const result = await apiGet(`/api/search?q=${encodeURIComponent(query)}`, { signal: state.searchController.signal });
     const items = uniqueAnime(Array.isArray(result.results) ? result.results.map(normalizeAnime).filter(Boolean) : []);
@@ -832,13 +1008,9 @@ function goHome(event) {
   state.searchController = null;
   state.dropdownResults = [];
   state.dropdownQuery = "";
-  elements.searchInput.value = "";
-  updateSearchClear();
-  closeSearchDropdown();
   closeModal(elements.playerModal);
   closeModal(elements.detailModal);
-  window.scrollTo({ top: 0, behavior: "smooth" });
-  loadHome();
+  switchToHomeView("discover");
 }
 
 async function fetchSeriesSeasons(anime) {
@@ -1015,12 +1187,30 @@ function updateListCount() {
   elements.listCount.textContent = String(state.savedIds.size);
   elements.listCount.classList.toggle("has-items", state.savedIds.size > 0);
   elements.listButton.setAttribute("aria-pressed", String(state.showingSaved));
+  window.requestAnimationFrame(updateNavIndicator);
+}
+
+function updateNavIndicator() {
+  const nav = elements.mainNav;
+  const indicator = elements.navIndicator;
+  if (!nav || !indicator) return;
+  const activeLink = nav.querySelector(".nav-link--active");
+  if (!activeLink || !activeLink.offsetWidth) {
+    indicator.classList.remove("is-ready");
+    return;
+  }
+  nav.classList.add("has-indicator");
+  indicator.style.width = `${activeLink.offsetWidth}px`;
+  indicator.style.transform = `translateX(${activeLink.offsetLeft}px)`;
+  indicator.classList.add("is-ready");
 }
 
 function setActiveNav(target) {
+  state.activeNav = target;
   document.querySelectorAll("[data-nav]").forEach((link) => {
     link.classList.toggle("nav-link--active", link.dataset.nav === target);
   });
+  updateNavIndicator();
 }
 
 function updateSearchClear() {
@@ -1810,8 +2000,14 @@ function bindEvents() {
   });
   elements.heroPrev.addEventListener("click", () => selectSpotlight(state.spotlightIndex - 1));
   elements.heroNext.addEventListener("click", () => selectSpotlight(state.spotlightIndex + 1));
-  elements.searchFilterLink.addEventListener("click", () => {
-    window.setTimeout(() => elements.genreFilter.focus({ preventScroll: true }), 250);
+  elements.searchFilterLink.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (state.showingSaved || state.isSearchResults) {
+      scrollToNavTarget("seasonal", true);
+    } else {
+      switchToHomeView("seasonal");
+    }
+    window.setTimeout(() => elements.genreFilter.focus({ preventScroll: true }), 260);
   });
   elements.watchSave.addEventListener("click", () => {
     if (state.activeAnime) toggleSaved(state.activeAnime);
@@ -1943,16 +2139,27 @@ function bindEvents() {
     });
   });
   document.querySelectorAll('.nav-link[data-nav="discover"], .nav-link[data-nav="seasonal"]').forEach((link) => {
-    link.addEventListener("click", () => {
-      closeSearchDropdown();
-      if (state.showingSaved || state.isSearchResults) {
-        elements.searchInput.value = "";
-        updateSearchClear();
-        loadHome();
-      }
-      setActiveNav(link.dataset.nav);
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      switchToHomeView(link.dataset.nav);
     });
   });
+
+  let scrollSpyFrame = 0;
+  const syncNavWithScroll = () => {
+    scrollSpyFrame = 0;
+    if (state.showingSaved || state.isSearchResults || !elements.seasonalSection) return;
+    if (performance.now() < state.navScrollLockUntil) return;
+    const topbarHeight = elements.topbar?.getBoundingClientRect().height || 70;
+    const seasonalTop = elements.seasonalSection.getBoundingClientRect().top;
+    const nextNav = seasonalTop <= topbarHeight + window.innerHeight * 0.28 ? "seasonal" : "discover";
+    if (nextNav !== state.activeNav) setActiveNav(nextNav);
+  };
+  window.addEventListener("scroll", () => {
+    if (!scrollSpyFrame) scrollSpyFrame = window.requestAnimationFrame(syncNavWithScroll);
+  }, { passive: true });
+  window.addEventListener("resize", () => updateNavIndicator(), { passive: true });
+  document.fonts?.ready?.then(() => updateNavIndicator());
   elements.detailWatch.addEventListener("click", () => {
     if (!state.activeAnime) return;
     const anime = state.activeAnime;
@@ -1982,7 +2189,7 @@ function bindEvents() {
       state.dropdownResults = [];
       state.dropdownQuery = "";
       closeSearchDropdown();
-      if (state.isSearchResults) loadHome();
+      if (state.isSearchResults) switchToHomeView("discover");
       return;
     }
     state.searchTimer = window.setTimeout(() => fetchSearchDropdown(query), 260);
@@ -2006,7 +2213,7 @@ function bindEvents() {
     updateSearchClear();
     closeSearchDropdown();
     elements.searchInput.focus();
-    if (state.isSearchResults) loadHome();
+    if (state.isSearchResults) switchToHomeView("discover");
   });
   elements.searchInput.addEventListener("keydown", (event) => {
     const rows = elements.searchDropdownList.querySelectorAll(".search-result-row");
@@ -2045,7 +2252,7 @@ function bindEvents() {
       elements.searchInput.value = "";
       updateSearchClear();
       elements.searchInput.blur();
-      if (state.isSearchResults) loadHome();
+      if (state.isSearchResults) switchToHomeView("discover");
     }
   });
   document.addEventListener("click", (event) => {
@@ -2092,50 +2299,11 @@ function bindEvents() {
       if (event.target === modal) closeModal(modal);
     });
   });
-  elements.listButton.addEventListener("click", () => {
-    clearTimeout(state.searchTimer);
-    state.searchController?.abort();
-    state.searchController = null;
-    const wasShowingSaved = state.showingSaved;
-    state.showingSaved = !state.showingSaved;
-    state.isSearchResults = false;
-    elements.searchInput.value = "";
-    updateSearchClear();
-    closeSearchDropdown();
-    if (wasShowingSaved) {
-      loadHome();
-      return;
-    }
-    const showSavedCatalog = () => {
-      state.showingSaved = true;
-      setActiveNav("list");
-      state.activeFilter = "all";
-      state.activeFormat = "all";
-      state.activeStatus = "all";
-      state.sortBy = "top-rated";
-      elements.sortFilter.value = "top-rated";
-      populateGenreFilter([...state.savedAnimeById.values()]);
-      populateFormatFilter([...state.savedAnimeById.values()]);
-      elements.genreFilter.value = "all";
-      elements.formatFilter.value = "all";
-      elements.statusFilter.value = "all";
-      state.visibleCount = 12;
-      applyFilters();
-      elements.sectionTitle.innerHTML = 'Your watchlist<span class="heading-dot">.</span>';
-      elements.seasonLabel.textContent = `${state.savedAnimeById.size} SAVED`;
-      updateListCount();
-      document.getElementById("seasonal")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    };
-    if (!state.catalog.length) {
-      loadHome().then(showSavedCatalog);
-      return;
-    }
-    showSavedCatalog();
-  });
+  elements.listButton.addEventListener("click", switchToWatchlist);
   elements.retryButton.addEventListener("click", () => {
     const query = elements.searchInput.value.trim();
     if (query) searchAnime(query);
-    else loadHome();
+    else loadHome({ force: true });
   });
   elements.genreFilter.addEventListener("change", () => {
     state.activeFilter = elements.genreFilter.value;
@@ -2201,14 +2369,50 @@ function bindEvents() {
       applyFilters();
       return;
     }
-    loadHome();
+    switchToHomeView("discover");
   });
 }
 
 let splashFrameId = 0;
 let splashHoldTimer = 0;
+let splashCleanupTimer = 0;
 
-function renderSplashProgress(value) {
+function waitForImageReady(img, timeoutMs = 1800) {
+  if (!img || !img.getAttribute("src")) return Promise.resolve();
+  img.loading = "eager";
+  const settle = () => (typeof img.decode === "function" ? img.decode().catch(() => {}) : Promise.resolve());
+  if (img.complete) return settle();
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      img.removeEventListener("load", onLoad);
+      img.removeEventListener("error", finish);
+      resolve();
+    };
+    const onLoad = () => settle().finally(finish);
+    const timer = window.setTimeout(finish, timeoutMs);
+    img.addEventListener("load", onLoad, { once: true });
+    img.addEventListener("error", finish, { once: true });
+  });
+}
+
+async function waitForInitialMediaReady() {
+  const eagerImages = [
+    elements.heroArt,
+    ...document.querySelectorAll("#hero-thumbs img"),
+    ...Array.from(document.querySelectorAll("#shelf-list .anime-shelf:first-child .shelf-track img, #anime-track img")).slice(0, 12)
+  ].filter(Boolean);
+  if (!eagerImages.length) return;
+  await Promise.all(eagerImages.map((img) => waitForImageReady(img, 1800)));
+  if (elements.heroArt?.complete && elements.heroArt?.naturalWidth > 0) {
+    elements.heroArt.classList.add("is-loaded");
+  }
+}
+
+function renderSplashProgress(value, stage = "loading") {
   const clamped = Math.max(0, Math.min(100, value));
   const rounded = Math.round(clamped);
   if (elements.welcomeBarFill) {
@@ -2223,8 +2427,8 @@ function renderSplashProgress(value) {
   if (elements.welcomeStatus) {
     let status = "Preparing catalog";
     if (rounded >= 100) status = "Ready";
-    else if (rounded >= 85) status = "Almost ready";
-    else if (rounded >= 42) status = "Syncing spotlight";
+    else if (stage === "media" || rounded >= 85) status = "Rendering artwork";
+    else if (rounded >= 38) status = "Loading series";
     if (elements.welcomeStatus.textContent !== status) {
       elements.welcomeStatus.textContent = status;
     }
@@ -2243,16 +2447,20 @@ function dismissWelcomeSplash() {
   const splash = elements.welcomeSplash;
   document.body.classList.remove("is-entering");
   if (!splash || splash.hidden || splash.classList.contains("is-leaving")) return;
-  renderSplashProgress(100);
-  document.body.classList.add("is-entered");
+  renderSplashProgress(100, "ready");
+  document.body.classList.add("is-initial-reveal", "is-entered");
   splash.classList.add("is-leaving");
-  window.setTimeout(() => {
+  window.clearTimeout(splashCleanupTimer);
+  splashCleanupTimer = window.setTimeout(() => {
     splash.hidden = true;
-  }, 700);
+  }, 640);
+  window.setTimeout(() => {
+    document.body.classList.remove("is-initial-reveal", "is-entered");
+  }, 960);
 }
 
 function runInitialLoadWithSplash() {
-  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  const reducedMotion = prefersReducedMotion();
   if (reducedMotion || !elements.welcomeSplash) {
     if (elements.welcomeSplash) elements.welcomeSplash.hidden = true;
     document.body.classList.add("is-entered");
@@ -2261,20 +2469,25 @@ function runInitialLoadWithSplash() {
   }
 
   document.body.classList.add("is-entering");
-  renderSplashProgress(0);
+  renderSplashProgress(0, "loading");
 
-  let dataSettled = false;
+  let seriesLoaded = false;
+  let mediaReady = false;
   let finishingStart = 0;
   let finishFrom = 0;
   let currentProgress = 0;
   const startTime = performance.now();
-  const minClimbDuration = 1750;
-  const maxWaitDuration = 3400;
-  const finishDuration = 460;
+  const minClimbDuration = 1400;
+  const finishDuration = 440;
 
-  loadHome().finally(() => {
-    dataSettled = true;
-  });
+  loadHome()
+    .finally(() => {
+      seriesLoaded = true;
+      return waitForInitialMediaReady();
+    })
+    .finally(() => {
+      mediaReady = true;
+    });
 
   const tick = (now) => {
     if (!elements.welcomeSplash || elements.welcomeSplash.classList.contains("is-leaving")) {
@@ -2282,7 +2495,7 @@ function runInitialLoadWithSplash() {
       return;
     }
     const elapsed = now - startTime;
-    const readyToFinish = (dataSettled && elapsed >= minClimbDuration) || elapsed >= maxWaitDuration;
+    const readyToFinish = seriesLoaded && mediaReady && elapsed >= minClimbDuration;
 
     if (!finishingStart && readyToFinish) {
       finishingStart = now;
@@ -2293,18 +2506,23 @@ function runInitialLoadWithSplash() {
       const t = Math.min(1, (now - finishingStart) / finishDuration);
       const eased = 1 - Math.pow(1 - t, 3);
       currentProgress = finishFrom + (100 - finishFrom) * eased;
-      renderSplashProgress(currentProgress);
+      renderSplashProgress(currentProgress, "ready");
       if (t >= 1) {
         splashFrameId = 0;
-        splashHoldTimer = window.setTimeout(dismissWelcomeSplash, 240);
+        window.requestAnimationFrame(() => {
+          splashHoldTimer = window.setTimeout(dismissWelcomeSplash, 180);
+        });
         return;
       }
     } else {
-      const t = Math.min(1, elapsed / minClimbDuration);
-      const eased = 1 - Math.pow(1 - t, 2.2);
-      const target = Math.min(92, eased * 88 + (t >= 1 ? ((elapsed - minClimbDuration) / 1650) * 4 : 0));
+      const baseRatio = Math.min(1, elapsed / minClimbDuration);
+      const baseEased = (1 - Math.pow(1 - baseRatio, 2.2)) * 84;
+      const tailElapsed = Math.max(0, elapsed - minClimbDuration);
+      const cap = seriesLoaded ? 95 : 89;
+      const tailGain = (cap - 84) * (1 - Math.exp(-tailElapsed / 2200));
+      const target = Math.min(cap, baseEased + (baseRatio >= 1 ? tailGain : 0));
       currentProgress = Math.max(currentProgress, target);
-      renderSplashProgress(currentProgress);
+      renderSplashProgress(currentProgress, seriesLoaded ? "media" : "loading");
     }
 
     splashFrameId = window.requestAnimationFrame(tick);

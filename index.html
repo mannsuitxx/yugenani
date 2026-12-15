@@ -10,9 +10,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=13">
+    <link rel="stylesheet" href="styles.css?v=15">
     <script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
-    <script type="module" src="app.js?v=13"></script>
+    <script type="module" src="app.js?v=15"></script>
   </head>
   <body>
     <div class="welcome-splash" id="welcome-splash" role="status" aria-label="Welcome to Yugen">
@@ -34,13 +34,13 @@
       <button class="welcome-skip" id="welcome-skip" type="button">Skip</button>
     </div>
 
-    <header class="topbar">
+    <header class="topbar" id="topbar">
       <a class="brand" href="#" id="brand-home" aria-label="Yugen home">
         <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
         <span>yugen<span class="brand-period">.</span></span>
       </a>
 
-      <nav class="main-nav" aria-label="Main navigation">
+      <nav class="main-nav" id="main-nav" aria-label="Main navigation">
         <a class="nav-link nav-link--active" href="#discover" data-nav="discover">Discover</a>
         <a class="nav-link" href="#seasonal" data-nav="seasonal">Catalog</a>
         <button class="nav-link nav-list-button" type="button" data-nav="list" aria-pressed="false">
@@ -50,6 +50,7 @@
           <span class="nav-list-label">Watchlist</span>
           <span class="list-count">0</span>
         </button>
+        <span class="nav-indicator" id="nav-indicator" aria-hidden="true"></span>
       </nav>
 
       <div class="header-actions" id="header-search-wrap">
@@ -79,7 +80,7 @@
       </div>
     </header>
 
-    <main>
+    <main id="main-content">
       <section class="hero-shell page-shell" id="discover" aria-labelledby="hero-title">
         <div class="hero" id="hero">
           <img class="hero-art" id="hero-art" alt="" aria-hidden="true">
